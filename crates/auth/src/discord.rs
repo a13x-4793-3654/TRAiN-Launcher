@@ -171,16 +171,22 @@ async fn refresh_access_token_at(
         .exchange_refresh_token(&RefreshToken::new(refresh_token.to_string()))
         .request_async(&http_client)
         .await
-        .map_err(|err| match &err {
-            oauth2::RequestTokenError::ServerResponse(response)
-                if response.error() == &oauth2::basic::BasicErrorResponseType::InvalidGrant =>
-            {
-                AuthError::DiscordReauthenticationRequired
+        .map_err(|err| {
+            crate::auth_log::append(&format!(
+                "discord_token_request_failed {}",
+                describe_request_token_error(&err)
+            ));
+            match &err {
+                oauth2::RequestTokenError::ServerResponse(response)
+                    if response.error() == &oauth2::basic::BasicErrorResponseType::InvalidGrant =>
+                {
+                    AuthError::DiscordReauthenticationRequired
+                }
+                _ => AuthError::Oauth(
+                    "Discordの認証を更新できませんでした。通信状態を確認して再試行してください"
+                        .to_string(),
+                ),
             }
-            _ => AuthError::Oauth(
-                "Discordの認証を更新できませんでした。通信状態を確認して再試行してください"
-                    .to_string(),
-            ),
         })?;
     let expires_at = token.expires_in().map(|duration| {
         let now = std::time::SystemTime::now()
@@ -196,6 +202,35 @@ async fn refresh_access_token_at(
             .unwrap_or_else(|| refresh_token.to_string()),
         expires_at,
     })
+}
+
+/// `RequestTokenError` の内容を、機微情報(アクセストークン/リフレッシュトークン/
+/// client_secret)を含まない範囲でログ用に整形する。ユーザー向けメッセージでは
+/// 原因を区別せず握りつぶしているため、実際の原因特定にはこのログが頼りになる。
+///
+/// - `ServerResponse`: Discordサーバーが返したOAuthエラーコード(例:
+///   `invalid_client`/`temporarily_unavailable`)と説明文。いずれもこちらの送信内容ではなく
+///   サーバーからの応答であるため安全。
+/// - `Request`: ネットワーク/HTTPクライアント層のエラー(タイムアウト・接続失敗等)。
+///   リクエストボディ(トークンや client_secret)は含まれない。
+/// - `Parse`: レスポンスのパース失敗。生のレスポンス本文は意図的にログへ含めない。
+/// - `Other`: oauth2クレート内部のエラーメッセージ。
+fn describe_request_token_error(
+    err: &oauth2::RequestTokenError<
+        oauth2::HttpClientError<oauth2::reqwest::Error>,
+        oauth2::basic::BasicErrorResponse,
+    >,
+) -> String {
+    match err {
+        oauth2::RequestTokenError::ServerResponse(response) => format!(
+            "server_response error={:?} description={:?}",
+            response.error(),
+            response.error_description()
+        ),
+        oauth2::RequestTokenError::Request(source) => format!("request_error {source:?}"),
+        oauth2::RequestTokenError::Parse(source, _) => format!("parse_error {source}"),
+        oauth2::RequestTokenError::Other(message) => format!("other_error {message}"),
+    }
 }
 
 #[cfg(test)]

@@ -5191,8 +5191,10 @@ dependencies = [
 
 [[package]]
 name = "train-launcher-auth"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
+ "chrono",
+ "dirs 5.0.1",
  "keyring",
  "minecraft-msa-auth",
  "oauth2",
@@ -5205,7 +5207,7 @@ dependencies = [
 
 [[package]]
 name = "train-launcher-core"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "chrono",
  "dirs 5.0.1",
@@ -5224,12 +5226,13 @@ dependencies = [
 
 [[package]]
 name = "train-launcher-desktop"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
  "keyring",
  "rand 0.8.8",
+ "reqwest 0.12.28",
  "serde",
  "serde_json",
  "tauri",
@@ -5251,7 +5254,7 @@ dependencies = [
 
 [[package]]
 name = "train-launcher-mods"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "ferinth",
  "furse",
@@ -5266,7 +5269,7 @@ dependencies = [
 
 [[package]]
 name = "train-launcher-server-api"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "async-trait",
  "reqwest 0.12.28",

@@ -35,6 +35,7 @@ import type {
   SettingsSource,
   SettingsSourceList,
 } from "../gameDataTypes";
+import { SendLogLink } from "../SendLogAction";
 
 export interface ImportSettingsDialogProps {
   target: { id: string; name: string; minecraft_version: string };
@@ -222,7 +223,8 @@ function ImportSettingsDialogContent({
               {loadError && (
                 <MessageBar intent="error">
                   <MessageBarBody>
-                    取り込み元を取得できませんでした。{loadError}
+                    取り込み元を取得できませんでした。{loadError}{" "}
+                    <SendLogLink context="list_import_sources" err={loadError} />
                   </MessageBarBody>
                 </MessageBar>
               )}
@@ -306,7 +308,10 @@ function ImportSettingsDialogContent({
               </Caption1>
               {importError && (
                 <MessageBar intent="error">
-                  <MessageBarBody>設定を取り込めませんでした。{importError}</MessageBarBody>
+                  <MessageBarBody>
+                    設定を取り込めませんでした。{importError}{" "}
+                    <SendLogLink context="import_settings" err={importError} />
+                  </MessageBarBody>
                 </MessageBar>
               )}
             </div>

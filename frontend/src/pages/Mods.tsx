@@ -32,6 +32,7 @@ import {
 } from "@fluentui/react-icons";
 import { invoke } from "@tauri-apps/api/core";
 import { ModInstallWizardDialog } from "./ModWizard";
+import { ErrorToast } from "../SendLogAction";
 
 const TOASTER_ID = "mods-toaster";
 
@@ -131,10 +132,7 @@ function InstallPanel(props: {
       .then(setInstalled)
       .catch((err) =>
         dispatchToast(
-          <Toast>
-            <ToastTitle>一覧の取得に失敗しました</ToastTitle>
-            <ToastBody>{String(err)}</ToastBody>
-          </Toast>,
+          <ErrorToast title="一覧の取得に失敗しました" err={err} context={props.listCommand} />,
           { intent: "error" },
         ),
       )
@@ -157,10 +155,7 @@ function InstallPanel(props: {
       .then(setPreview)
       .catch((err) =>
         dispatchToast(
-          <Toast>
-            <ToastTitle>解決に失敗しました</ToastTitle>
-            <ToastBody>{String(err)}</ToastBody>
-          </Toast>,
+          <ErrorToast title="解決に失敗しました" err={err} context={props.resolveCommand ?? "resolve_mod"} />,
           { intent: "error" },
         ),
       )
@@ -194,10 +189,7 @@ function InstallPanel(props: {
       })
       .catch((err) =>
         dispatchToast(
-          <Toast>
-            <ToastTitle>導入に失敗しました</ToastTitle>
-            <ToastBody>{String(err)}</ToastBody>
-          </Toast>,
+          <ErrorToast title="導入に失敗しました" err={err} context={props.installCommand} />,
           { intent: "error" },
         ),
       )
@@ -210,10 +202,7 @@ function InstallPanel(props: {
       .then(() => refreshInstalled())
       .catch((err) =>
         dispatchToast(
-          <Toast>
-            <ToastTitle>削除に失敗しました</ToastTitle>
-            <ToastBody>{String(err)}</ToastBody>
-          </Toast>,
+          <ErrorToast title="削除に失敗しました" err={err} context={props.removeCommand} />,
           { intent: "error" },
         ),
       )
@@ -371,10 +360,7 @@ export function ModsPage() {
       .then(setProfiles)
       .catch((err) =>
         dispatchToast(
-          <Toast>
-            <ToastTitle>プロファイルの取得に失敗しました</ToastTitle>
-            <ToastBody>{String(err)}</ToastBody>
-          </Toast>,
+          <ErrorToast title="プロファイルの取得に失敗しました" err={err} context="list_profiles" />,
           { intent: "error" },
         ),
       );

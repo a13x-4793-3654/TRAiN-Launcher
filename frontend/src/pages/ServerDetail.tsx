@@ -32,6 +32,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { AuthFallbackPanel } from "./AuthFallbackPanel";
 import { type MemberServer, useWorkspaceStyles, workspaceBadge, workspaceSurfaceStyle } from "../memberServer";
+import { SendLogLink } from "../SendLogAction";
 
 interface ServerConfig {
   server_id: string;
@@ -299,7 +300,15 @@ export function ServerDetailPage(props: {
 
       {resetMessage && (
         <MessageBar intent={resetMessage.intent} className={styles.section}>
-          <MessageBarBody>{resetMessage.text}</MessageBarBody>
+          <MessageBarBody>
+            {resetMessage.text}
+            {resetMessage.intent === "error" && (
+              <>
+                {" "}
+                <SendLogLink context="reset_server_profile_mods" err={resetMessage.text} />
+              </>
+            )}
+          </MessageBarBody>
         </MessageBar>
       )}
 
@@ -350,7 +359,10 @@ export function ServerDetailPage(props: {
         <Spinner size="small" label="サーバー設定を取得中..." />
       ) : error ? (
         <MessageBar intent="error">
-          <MessageBarBody>サーバー設定の取得に失敗しました: {error}</MessageBarBody>
+          <MessageBarBody>
+            サーバー設定の取得に失敗しました: {error}{" "}
+            <SendLogLink context="get_server_config" err={error} />
+          </MessageBarBody>
         </MessageBar>
       ) : config ? (
         <>

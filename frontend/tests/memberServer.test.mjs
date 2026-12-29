@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,7 +27,9 @@ function loadSource(relativePath, overrides = {}, warnings = []) {
     require: (name) => {
       if (name in overrides) return overrides[name];
       if (name.startsWith(".")) {
-        return loadSource(resolve(dirname(path), name) + ".ts", overrides, warnings);
+        const base = resolve(dirname(path), name);
+        const resolved = existsSync(`${base}.ts`) ? `${base}.ts` : `${base}.tsx`;
+        return loadSource(resolved, overrides, warnings);
       }
       return require(name);
     },

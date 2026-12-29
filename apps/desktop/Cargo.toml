@@ -38,6 +38,10 @@ uuid = { version = "1", features = ["v4"] }
 keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native"] }
 tempfile = "3"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+# 汎用エラー報告機能(`error_report::report_error`)で、ユーザー操作時にのみ
+# Webhook URL(Power Automate等)へ診断用JSONをPOSTするために使用。
+# train-launcher-core と同じ 0.12 系を指定し、ワークスペース内で重複解決されないようにする。
+reqwest = { version = "0.12", features = ["json"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Authorization", "Win32_Storage_FileSystem"] }

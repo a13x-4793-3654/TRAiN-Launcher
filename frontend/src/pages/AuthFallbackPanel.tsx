@@ -4,6 +4,7 @@ import {
   DialogSurface, DialogTitle, MessageBar, MessageBarBody, Spinner, Title3,
 } from "@fluentui/react-components";
 import { invoke } from "@tauri-apps/api/core";
+import { SendLogLink } from "../SendLogAction";
 
 interface FallbackStatus {
   available: boolean;
@@ -78,7 +79,15 @@ export function AuthFallbackPanel(props: {
             "管理者による障害時接続の許可は現在無効です（事前登録は可能）"}
       </Caption1>
       {message && <MessageBar intent={message.error ? "error" : "success"}>
-        <MessageBarBody>{message.text}</MessageBarBody>
+        <MessageBarBody>
+          {message.text}
+          {message.error && (
+            <>
+              {" "}
+              <SendLogLink context="auth_fallback" err={message.text} />
+            </>
+          )}
+        </MessageBarBody>
       </MessageBar>}
       <Button disabled={busy || !available} onClick={() => setConfirmation("enroll")}>
         {enrolling && <Spinner size="tiny" />}事前登録・再登録

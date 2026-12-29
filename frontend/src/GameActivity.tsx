@@ -15,6 +15,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { GameActivity } from "./gameDataTypes";
+import { SendLogLink } from "./SendLogAction";
 
 interface ActivityState {
   activity: GameActivity | null;
@@ -132,7 +133,8 @@ export function GameActivityNotice({ activity, error }: ActivityState) {
       <MessageBar intent="error">
         <MessageBarBody>
           Minecraftの状態を確認できないため操作できません。画面を開き直して
-          再試行してください。{error}
+          再試行してください。{error}{" "}
+          <SendLogLink context="get_game_activity" err={error} />
         </MessageBarBody>
       </MessageBar>
     );

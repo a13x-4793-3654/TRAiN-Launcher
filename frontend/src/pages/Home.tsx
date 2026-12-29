@@ -25,6 +25,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { NavKey } from "../App";
 import { useLaunchStatus } from "../LaunchStatus";
 import type { MemberServer } from "../memberServer";
+import { ErrorToast } from "../SendLogAction";
 
 const TOASTER_ID = "home-toaster";
 const GAME_EXITED_EVENT = "game://exited";
@@ -324,10 +325,7 @@ export function HomePage({ onNavigate }: { onNavigate: (key: NavKey) => void }) 
       })
       .catch((err) =>
         dispatchToast(
-          <Toast>
-            <ToastTitle>起動に失敗しました</ToastTitle>
-            <ToastBody>{String(err)}</ToastBody>
-          </Toast>,
+          <ErrorToast title="起動に失敗しました" err={err} context="launch_profile" />,
           { intent: "error" },
         ),
       )

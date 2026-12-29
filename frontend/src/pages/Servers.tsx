@@ -26,6 +26,7 @@ import { AccountLinkNoticeModal } from "./AccountLinkNoticeModal";
 import { TestModeNoticeModal } from "./TestModeNoticeModal";
 import { useLaunchStatus } from "../LaunchStatus";
 import { type MemberServer, useWorkspaceStyles, workspaceBadge, workspaceSurfaceStyle } from "../memberServer";
+import { ErrorToast, SendLogLink } from "../SendLogAction";
 
 const TOASTER_ID = "servers-toaster";
 const GAME_EXITED_EVENT = "game://exited";
@@ -225,10 +226,7 @@ export function ServersPage() {
       })
       .catch((err) =>
         dispatchToast(
-          <Toast>
-            <ToastTitle>起動に失敗しました</ToastTitle>
-            <ToastBody>{String(err)}</ToastBody>
-          </Toast>,
+          <ErrorToast title="起動に失敗しました" err={err} context="join_server" />,
           { intent: "error" },
         ),
       )
@@ -268,10 +266,7 @@ export function ServersPage() {
       .catch((err) => {
         setLaunchingId(null);
         dispatchToast(
-          <Toast>
-            <ToastTitle>起動に失敗しました</ToastTitle>
-            <ToastBody>{String(err)}</ToastBody>
-          </Toast>,
+          <ErrorToast title="起動に失敗しました" err={err} context="join_server" />,
           { intent: "error" },
         );
       });
@@ -355,7 +350,8 @@ export function ServersPage() {
             <Spinner size="small" label="サーバー一覧を取得中..." />
           ) : serversError ? (
             <Body1 as="p" block>
-              サーバー一覧の取得に失敗しました: {serversError}
+              サーバー一覧の取得に失敗しました: {serversError}{" "}
+              <SendLogLink context="list_member_servers" err={serversError} />
             </Body1>
           ) : servers.length === 0 ? (
             <Body1 as="p" block>

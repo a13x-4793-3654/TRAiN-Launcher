@@ -36,6 +36,7 @@ import type {
   BackupScope,
   RestoreResult,
 } from "../gameDataTypes";
+import { SendLogLink } from "../SendLogAction";
 
 interface Profile {
   id: string;
@@ -353,12 +354,18 @@ export function BackupsPage() {
       <GameActivityNotice {...activityState} />
       {folderError && (
         <MessageBar intent="error">
-          <MessageBarBody>保存フォルダーを開けませんでした。{folderError}</MessageBarBody>
+          <MessageBarBody>
+            保存フォルダーを開けませんでした。{folderError}{" "}
+            <SendLogLink context="open_backup_directory" err={folderError} />
+          </MessageBarBody>
         </MessageBar>
       )}
       {profilesError && (
         <MessageBar intent="error">
-          <MessageBarBody>プロファイルを取得できませんでした。{profilesError}</MessageBarBody>
+          <MessageBarBody>
+            プロファイルを取得できませんでした。{profilesError}{" "}
+            <SendLogLink context="list_profiles" err={profilesError} />
+          </MessageBarBody>
         </MessageBar>
       )}
       <Card>
@@ -438,7 +445,10 @@ export function BackupsPage() {
         <Caption1>TRAiN以外から起動したMinecraftは検出できません。</Caption1>
         {operationError && (
           <MessageBar intent="error">
-            <MessageBarBody>バックアップを作成できませんでした。{operationError}</MessageBarBody>
+            <MessageBarBody>
+              バックアップを作成できませんでした。{operationError}{" "}
+              <SendLogLink context="create_profile_backup" err={operationError} />
+            </MessageBarBody>
           </MessageBar>
         )}
         <div className={styles.actions}>
@@ -479,7 +489,10 @@ export function BackupsPage() {
       {backupsLoading && <Spinner size="small" label="バックアップを読み込み中..." />}
       {backupsError && (
         <MessageBar intent="error">
-          <MessageBarBody>バックアップ一覧を取得できませんでした。{backupsError}</MessageBarBody>
+          <MessageBarBody>
+            バックアップ一覧を取得できませんでした。{backupsError}{" "}
+            <SendLogLink context="list_profile_backups" err={backupsError} />
+          </MessageBarBody>
         </MessageBar>
       )}
       {backupList.warnings.length > 0 && (
@@ -593,7 +606,10 @@ export function BackupsPage() {
                   <Caption1>TRAiN以外から起動したMinecraftは検出できません。</Caption1>
                   {restoreError && (
                     <MessageBar intent="error">
-                      <MessageBarBody>復元できませんでした。{restoreError}</MessageBarBody>
+                      <MessageBarBody>
+                        復元できませんでした。{restoreError}{" "}
+                        <SendLogLink context="restore_profile_backup" err={restoreError} />
+                      </MessageBarBody>
                     </MessageBar>
                   )}
                 </div>

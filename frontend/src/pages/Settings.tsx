@@ -14,7 +14,6 @@ import {
   useToastController,
   Toast,
   ToastTitle,
-  ToastBody,
   makeStyles,
   tokens,
 } from "@fluentui/react-components";
@@ -27,6 +26,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getVersion } from "@tauri-apps/api/app";
 import { useAppUpdate } from "../AppUpdate";
+import { ErrorToast, SendLogLink } from "../SendLogAction";
 
 const TOASTER_ID = "settings-toaster";
 
@@ -146,10 +146,7 @@ export function SettingsPage() {
       })
       .catch((err) =>
         dispatchToast(
-          <Toast>
-            <ToastTitle>設定の読み込みに失敗しました</ToastTitle>
-            <ToastBody>{String(err)}</ToastBody>
-          </Toast>,
+          <ErrorToast title="設定の読み込みに失敗しました" err={err} context="get_app_settings" />,
           { intent: "error" },
         ),
       )
@@ -157,12 +154,9 @@ export function SettingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const notifyError = (title: string, err: unknown) =>
+  const notifyError = (title: string, err: unknown, context: string) =>
     dispatchToast(
-      <Toast>
-        <ToastTitle>{title}</ToastTitle>
-        <ToastBody>{String(err)}</ToastBody>
-      </Toast>,
+      <ErrorToast title={title} err={err} context={context} />,
       { intent: "error" },
     );
 
@@ -170,7 +164,7 @@ export function SettingsPage() {
     setDiscordSigningIn(true);
     invoke<SignInResult>("sign_in_with_discord")
       .then(() => refreshAuthStatus())
-      .catch((err) => notifyError("Discordサインインに失敗しました", err))
+      .catch((err) => notifyError("Discordサインインに失敗しました", err, "discord_sign_in"))
       .finally(() => setDiscordSigningIn(false));
   };
 
@@ -178,20 +172,20 @@ export function SettingsPage() {
     setMicrosoftSigningIn(true);
     invoke<SignInResult>("sign_in_with_microsoft")
       .then(() => refreshAuthStatus())
-      .catch((err) => notifyError("Microsoftサインインに失敗しました", err))
+      .catch((err) => notifyError("Microsoftサインインに失敗しました", err, "microsoft_sign_in"))
       .finally(() => setMicrosoftSigningIn(false));
   };
 
   const handleDiscordSignOut = () => {
     invoke("sign_out_discord")
       .then(() => refreshAuthStatus())
-      .catch((err) => notifyError("Discordサインアウトに失敗しました", err));
+      .catch((err) => notifyError("Discordサインアウトに失敗しました", err, "discord_sign_out"));
   };
 
   const handleMicrosoftSignOut = () => {
     invoke("sign_out_microsoft")
       .then(() => refreshAuthStatus())
-      .catch((err) => notifyError("Microsoftサインアウトに失敗しました", err));
+      .catch((err) => notifyError("Microsoftサインアウトに失敗しました", err, "microsoft_sign_out"));
   };
 
   const handleBrowseJavaPath = () => {
@@ -209,7 +203,7 @@ export function SettingsPage() {
           setJavaPath(selected);
         }
       })
-      .catch((err) => notifyError("ファイルの選択に失敗しました", err));
+      .catch((err) => notifyError("ファイルの選択に失敗しました", err, "browse_java_path"));
   };
 
   const handleBrowseGameDirectory = () => {
@@ -223,7 +217,7 @@ export function SettingsPage() {
           setGameDirectory(selected);
         }
       })
-      .catch((err) => notifyError("フォルダーの選択に失敗しました", err));
+      .catch((err) => notifyError("フォルダーの選択に失敗しました", err, "browse_game_directory"));
   };
 
   const handleSave = () => {
@@ -242,7 +236,7 @@ export function SettingsPage() {
           { intent: "success" },
         ),
       )
-      .catch((err) => notifyError("設定の保存に失敗しました", err))
+      .catch((err) => notifyError("設定の保存に失敗しました", err, "save_app_settings"))
       .finally(() => setSaving(false));
   };
 
@@ -419,7 +413,8 @@ export function SettingsPage() {
         )}
         {updateStatus === "error" && (
           <Caption1 as="p" block>
-            アップデートの確認に失敗しました: {updateError}
+            アップデートの確認に失敗しました: {updateError}{" "}
+            <SendLogLink context="check_for_updates" err={updateError} />
           </Caption1>
         )}
         {(updateStatus === "downloading" || updateStatus === "installed") && (

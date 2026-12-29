@@ -22,6 +22,7 @@ import {
 } from "@fluentui/react-components";
 import { ArrowDownloadRegular } from "@fluentui/react-icons";
 import { invoke } from "@tauri-apps/api/core";
+import { SendLogLink } from "../SendLogAction";
 
 interface ResolvedModPayload {
   provider: string;
@@ -166,7 +167,9 @@ export function ModInstallWizardDialog(props: {
                 </Field>
                 {error && (
                   <MessageBar intent="error" className={styles.field}>
-                    <MessageBarBody>{error}</MessageBarBody>
+                    <MessageBarBody>
+                      {error} <SendLogLink context="resolve_mod_urls" err={error} />
+                    </MessageBarBody>
                   </MessageBar>
                 )}
               </>
@@ -201,7 +204,9 @@ export function ModInstallWizardDialog(props: {
                 )}
                 {error && (
                   <MessageBar intent="error" className={styles.field}>
-                    <MessageBarBody>{error}</MessageBarBody>
+                    <MessageBarBody>
+                      {error} <SendLogLink context="install_mods" err={error} />
+                    </MessageBarBody>
                   </MessageBar>
                 )}
               </>

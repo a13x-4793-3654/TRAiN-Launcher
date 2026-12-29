@@ -20,3 +20,7 @@ minecraft-msa-auth = "0.5"
 # 無いため、各OS向けのネイティブバックエンドを明示的に有効化する必要がある
 # (無効なプラットフォームの依存関係は各OS向けにcfgでゲートされているため無害)。
 keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native"] }
+# 認証ログ(crates/auth/src/auth_log.rs)の既定保存先(OS毎のアプリデータディレクトリ)解決に使用。
+dirs = "5"
+# 認証ログのタイムスタンプ(ISO 8601)生成に使用。
+chrono = { version = "0.4", default-features = false, features = ["clock"] }

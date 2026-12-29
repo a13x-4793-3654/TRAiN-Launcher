@@ -48,6 +48,27 @@ TRAiN Launcher は、TRAiN 管理下のサーバーに参加しているユー�
 - アクセストークン、ユーザー名を含むパス、環境変数などは送信前に伏せ字にします。TRAiN 側はそのサーバーの参加記録があるアカウントからのみ受け付け、サーバー管理者が管理画面で閲覧できます(90日で自動削除)
 - シングルプレイ中のクラッシュ、正常終了、サーバー用ではないプロファイルでは表示しません。未送信のレポートはランチャーを終了すると破棄されます
 
+### ログの送信(不具合調査用)
+
+- Discordの認証エラーに限らず、ランチャー内のエラー表示(トースト/`MessageBar`/描画エラー時のフォールバック画面)には「ログを送信」リンクが付いています。押した場合に限り、エラーの概要を環境変数 `TRAIN_LAUNCHER_LOG_WEBHOOK_URL` で指定したWebhook URL(Power Automateの「HTTPリクエストの受信時」トリガー等を想定)へJSONでPOSTします。**自動送信は行わず、常にユーザー操作がトリガーです**
+- `TRAIN_LAUNCHER_LOG_WEBHOOK_URL` が未設定の場合は「ログ送信先が設定されていません」という明確なエラーを表示します(`TRAIN_LAUNCHER_API_BASE_URL` 等と同じ方式で、実際のURL値はリポジトリに含めずビルド/実行環境側で設定してください)
+- 送信するJSONペイロードの例(Power Automate側で「HTTPリクエストの受信時」トリガーのJSONスキーマを生成する際の参考用):
+  ```json
+  {
+    "timestamp": "2026-12-29T04:51:00Z",
+    "launcher_version": "0.1.14",
+    "os": "windows",
+    "context": "discord_auth",
+    "message": "Discordの認証を更新できませんでした。通信状態を確認して再試行してください",
+    "details": null
+  }
+  ```
+  - `context`: どの操作で発生したエラーかを示す識別子(例: `discord_auth`/`launch_profile`/`save_profile` など、対応するTauri commandに由来)
+  - `message`: 画面に表示済みのエラーメッセージ本文
+  - `details`: 任意の追加情報。Discordの認証エラーの場合は `auth.log` の直近抜粋を含むことがあります
+  - アクセストークン・リフレッシュトークン・client_secret等の機微情報は送信しません
+- React全体を囲む`ErrorBoundary`もレンダリング時の例外をキャッチし、同じ「ログを送信」導線を提供します
+
 ### 認証
 
 - Microsoft アカウントでのサインインには Microsoft Entra ID (Azure AD) アプリ登録 + Minecraft API 利用申請 (`XboxLive.signin` スコープ) が必要
@@ -55,6 +76,7 @@ TRAiN Launcher は、TRAiN 管理下のサーバーに参加しているユー�
 - 認証フロー自体は `crates/auth` に実装済み(MSAはデバイスコードフロー、DiscordはPKCE付き認可コードフロー+ローカルループバックサーバでのリダイレクト受信)。取得したトークンはOSの資格情報ストア(Windows Credential Manager / macOS Keychain / Linux Secret Service)に保存される
 - Discord の認証は、ランチャー起動後の最初の確認で、有効期限が残っていても保存済みリフレッシュトークンで自動更新する。更新後は起動中の定期確認(1分ごと)とサーバー API 利用前に期限を確認し、期限の5分前から自動更新する。更新されたリフレッシュトークンもOSの資格情報ストアに保存する
 - 長期間未使用・連携解除などでDiscordがリフレッシュトークンを無効と判定した場合や、期限切れで更新手段がない場合は「Discordの再認証が必要です」ダイアログを表示する。通信障害やDiscord側の一時的な障害は再認証要求と区別して通知し、認証情報を削除せずに再試行する。起動していなかった日数だけで再認証を強制することはない
+- リリースビルドはコンソールを表示しないため、Discordトークン更新の成否・エラー詳細(機微情報を除く)を `dirs::data_dir()/train-launcher/logs/auth.log` (Windowsでは `%APPDATA%\train-launcher\logs\auth.log`) にプレーンテキストで追記する。認証不具合が再発した場合は、このファイルの内容、または後述の「ログの送信」機能で送信した内容を共有してください
 
 ### Mojang障害時接続（任意・事前登録が必要）
 
@@ -159,6 +181,20 @@ npm run dev
 例(モック実装を強制したい場合):
 ```powershell
 $env:TRAIN_LAUNCHER_API_BASE_URL = "mock"
+npm run dev
+```
+
+### ログ送信機能を試すための環境変数
+
+「ログの送信」リンク(前述)は、以下の環境変数を設定しない限り「ログ送信先が設定されていません」というエラーになります。
+
+| 環境変数 | 必須 | 説明 |
+| --- | --- | --- |
+| `TRAIN_LAUNCHER_LOG_WEBHOOK_URL` | 任意(「ログを送信」機能を使う場合のみ必須) | エラーログの送信先Webhook URL(例: Power Automateの「HTTPリクエストの受信時」トリガーのURL)。送信するJSONペイロードの形式は前述「ログの送信(不具合調査用)」を参照。実際のURL値はリポジトリに含めず、ビルド/実行環境側で設定する(`TRAIN_LAUNCHER_API_BASE_URL` 等と同じ方式) |
+
+例(PowerShellで `cargo tauri dev` の前に設定):
+```powershell
+$env:TRAIN_LAUNCHER_LOG_WEBHOOK_URL = "https://prod-00.region.logic.azure.com:443/workflows/..."
 npm run dev
 ```
 

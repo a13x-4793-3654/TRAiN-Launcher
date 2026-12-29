@@ -14,9 +14,10 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 use train_launcher_auth::store::{self, Provider, TokenRecord};
-use train_launcher_auth::{config, discord, msa, xbox};
+use train_launcher_auth::{auth_log, config, discord, msa, xbox};
 
 mod crash_reports;
+mod error_report;
 mod game_activity;
 mod game_data;
 mod auth_fallback;
@@ -64,6 +65,22 @@ fn updated_discord_record(
     record
 }
 
+/// バックオフ待機中に直前の失敗内容をそのまま再提示するためのエラーを組み立てる。
+///
+/// `state.error` は過去の失敗時に `err.to_string()`(= `AuthError` の `Display` 出力、
+/// 既に "oauth2 error: ..." 等のプレフィックス付き)で保存された、既に整形済みの文字列。
+/// これを `AuthError::Oauth(...)` 等で再度ラップすると `Display` が二重適用され
+/// "oauth2 error: oauth2 error: ..." のような二重プレフィックスになってしまうため、
+/// 恒等Displayの `AuthError::Retrying` でそのまま返す。
+fn discord_retry_error(state: &DiscordSessionState) -> train_launcher_auth::AuthError {
+    train_launcher_auth::AuthError::Retrying(
+        state
+            .error
+            .clone()
+            .unwrap_or_else(|| "Discordの認証更新を待機しています".to_string()),
+    )
+}
+
 /// 期限が近い場合のみ更新し、ローテーション後のトークンをユーザー情報と共に保存する。
 /// サインイン・サインアウトとも同じロックを使い、古い更新結果による上書きを防ぐ。
 async fn current_discord_token(app_handle: &AppHandle) -> Result<Option<TokenRecord>, String> {
@@ -92,12 +109,13 @@ async fn restore_discord_session(
         if record.expires_at.is_some_and(|expiry| expiry > now) {
             return Ok(Some(record));
         }
-        return Err(AuthError::Oauth(state.error.clone().unwrap_or_else(|| {
-            "Discordの認証更新を待機しています".to_string()
-        })));
+        return Err(discord_retry_error(&state));
     }
     let Some(refresh_token) = record.refresh_token.as_deref() else {
         if record.expires_at.is_none_or(|expiry| expiry <= now) {
+            auth_log::append(
+                "discord_reauthentication_required reason=no_refresh_token_and_expired",
+            );
             return Err(AuthError::DiscordReauthenticationRequired);
         }
         state.restored = true;
@@ -116,11 +134,16 @@ async fn restore_discord_session(
                     return Ok(Some(latest));
                 }
             }
+            auth_log::append("discord_reauthentication_required reason=invalid_grant");
             return Err(AuthError::DiscordReauthenticationRequired);
         }
         Err(err) => {
             eprintln!("failed to refresh Discord credentials: {err}");
             state.defer_retry(err.to_string());
+            auth_log::append(&format!(
+                "discord_refresh_failed error={err} failures={}",
+                state.failures
+            ));
             if record.expires_at.is_some_and(|expiry| expiry > now) {
                 return Ok(Some(record));
             }
@@ -129,15 +152,24 @@ async fn restore_discord_session(
     };
     record = updated_discord_record(record, refreshed);
     store::save_token(Provider::Discord, &record)?;
+    auth_log::append(&format!(
+        "discord_refresh_succeeded expires_at={:?}",
+        record.expires_at
+    ));
     *state = DiscordSessionState { restored: true, ..Default::default() };
     Ok(Some(record))
 }
 
+
 #[cfg(test)]
 mod discord_refresh_tests {
-    use super::{discord_needs_refresh, discord_should_refresh, updated_discord_record, DiscordSessionState, DISCORD_REFRESH_MARGIN_SECS};
+    use super::{
+        discord_needs_refresh, discord_retry_error, discord_should_refresh,
+        updated_discord_record, DiscordSessionState, DISCORD_REFRESH_MARGIN_SECS,
+    };
     use train_launcher_auth::discord::DiscordRefreshToken;
     use train_launcher_auth::store::TokenRecord;
+    use train_launcher_auth::AuthError;
 
     #[test]
     fn refreshes_before_expiry_and_when_expiry_is_unknown() {
@@ -199,6 +231,39 @@ mod discord_refresh_tests {
         assert_eq!(updated.expires_at, Some(200));
         assert_eq!(updated.display_name.as_deref(), Some("player"));
         assert_eq!(updated.user_id.as_deref(), Some("12345"));
+    }
+
+    /// 回帰テスト: バックオフ待機中に再提示されるエラーが、
+    /// 元の `AuthError` の `Display` プレフィックス("oauth2 error: ")を
+    /// 二重に付与しないことを確認する(過去に実際に発生した不具合の再現)。
+    ///
+    /// 実際の不具合は、本番コードが `state.defer_retry(err.to_string())` のように
+    /// 既に整形済みの文字列を保存した後、それを再び `AuthError::Oauth(...)` で
+    /// ラップして返していたために発生していた
+    /// (結果: "oauth2 error: oauth2 error: <message>" という二重プレフィックス)。
+    #[test]
+    fn retry_error_does_not_double_wrap_oauth_prefix() {
+        let mut state = DiscordSessionState::default();
+        let original_err = AuthError::Oauth(
+            "Discordの認証を更新できませんでした。通信状態を確認して再試行してください"
+                .to_string(),
+        );
+        // 本番コードと同じく、保存するのは既に整形済みの文字列(= .to_string() の結果)。
+        state.defer_retry(original_err.to_string());
+
+        let retry_error = discord_retry_error(&state);
+
+        assert_eq!(retry_error.to_string(), original_err.to_string());
+        assert!(!retry_error.to_string().contains("oauth2 error: oauth2 error:"));
+    }
+
+    /// `AuthError::Retrying` のDisplay契約そのものを直接検証する: 保持している文字列を
+    /// 一切加工せず(プレフィックスを付与せず)そのまま返すこと。
+    #[test]
+    fn auth_error_retrying_has_identity_display() {
+        let message = "既に整形済みのメッセージ".to_string();
+        let error = AuthError::Retrying(message.clone());
+        assert_eq!(error.to_string(), message);
     }
 }
 
@@ -2187,6 +2252,8 @@ pub fn run() {
             crash_reports::list_pending_crash_reports,
             crash_reports::submit_crash_report,
             crash_reports::dismiss_crash_report,
+            error_report::report_error,
+            error_report::get_auth_log_excerpt,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application");

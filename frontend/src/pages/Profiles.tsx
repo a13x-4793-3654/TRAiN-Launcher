@@ -42,6 +42,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useLaunchStatus } from "../LaunchStatus";
 import { ImportSettingsDialog } from "./ImportSettingsDialog";
+import { ErrorToast } from "../SendLogAction";
 
 const TOASTER_ID = "profiles-toaster";
 const GAME_EXITED_EVENT = "game://exited";
@@ -220,10 +221,7 @@ export function ProfilesPage() {
       .then(setProfiles)
       .catch((err) =>
         dispatchToast(
-          <Toast>
-            <ToastTitle>プロファイルの取得に失敗しました</ToastTitle>
-            <ToastBody>{String(err)}</ToastBody>
-          </Toast>,
+          <ErrorToast title="プロファイルの取得に失敗しました" err={err} context="list_profiles" />,
           { intent: "error" },
         ),
       )
@@ -333,10 +331,7 @@ export function ProfilesPage() {
       })
       .catch((err) =>
         dispatchToast(
-          <Toast>
-            <ToastTitle>フォルダーの選択に失敗しました</ToastTitle>
-            <ToastBody>{String(err)}</ToastBody>
-          </Toast>,
+          <ErrorToast title="フォルダーの選択に失敗しました" err={err} context="browse_game_dir" />,
           { intent: "error" },
         ),
       );
@@ -403,10 +398,7 @@ export function ProfilesPage() {
       })
       .catch((err) =>
         dispatchToast(
-          <Toast>
-            <ToastTitle>保存に失敗しました</ToastTitle>
-            <ToastBody>{String(err)}</ToastBody>
-          </Toast>,
+          <ErrorToast title="保存に失敗しました" err={err} context={command} />,
           { intent: "error" },
         ),
       )
@@ -429,10 +421,7 @@ export function ProfilesPage() {
       })
       .catch((err) =>
         dispatchToast(
-          <Toast>
-            <ToastTitle>削除に失敗しました</ToastTitle>
-            <ToastBody>{String(err)}</ToastBody>
-          </Toast>,
+          <ErrorToast title="削除に失敗しました" err={err} context="delete_profile" />,
           { intent: "error" },
         ),
       )
@@ -473,10 +462,7 @@ export function ProfilesPage() {
       })
       .catch((err) =>
         dispatchToast(
-          <Toast>
-            <ToastTitle>起動に失敗しました</ToastTitle>
-            <ToastBody>{String(err)}</ToastBody>
-          </Toast>,
+          <ErrorToast title="起動に失敗しました" err={err} context="launch_profile" />,
           { intent: "error" },
         ),
       )

@@ -12,6 +12,7 @@ import {
   Toast,
   ToastTitle,
   ToastBody,
+  ToastFooter,
   Spinner,
   Dialog,
   DialogSurface,
@@ -43,8 +44,11 @@ import { AppUpdateProvider, useAppUpdate } from "./AppUpdate";
 import { UpdateBanner } from "./UpdateBanner";
 import { GameDataOperationModal } from "./GameActivity";
 import { CrashReportConsentModal } from "./CrashReportConsent";
+import { ErrorBoundary } from "./ErrorBoundary";
+import { APP_TOASTER_ID, getAuthLogExcerpt } from "./errorReport";
+import { ErrorToast, SendLogLink } from "./SendLogAction";
 
-const TOASTER_ID = "train-launcher-toaster";
+const TOASTER_ID = APP_TOASTER_ID;
 
 interface SignInResult {
   display_name: string;
@@ -142,10 +146,12 @@ function AppShell() {
         setAuthStatus(status);
         if (status.discord_error && lastAuthError.current !== status.discord_error) {
           dispatchToast(
-            <Toast>
-              <ToastTitle>Discordの認証更新を再試行します</ToastTitle>
-              <ToastBody>{status.discord_error}</ToastBody>
-            </Toast>,
+            <ErrorToast
+              title="Discordの認証更新を再試行します"
+              err={status.discord_error}
+              context="discord_auth"
+              details={getAuthLogExcerpt}
+            />,
             { intent: "warning" },
           );
         }
@@ -164,6 +170,9 @@ function AppShell() {
             <Toast>
               <ToastTitle>認証状態を確認できませんでした</ToastTitle>
               <ToastBody>{message} 保存済みの認証情報は保持し、自動的に再試行します。</ToastBody>
+              <ToastFooter>
+                <SendLogLink context="get_auth_status" err={err} />
+              </ToastFooter>
             </Toast>,
             { intent: "warning" },
           );
@@ -205,12 +214,14 @@ function AppShell() {
       { intent: "success" },
     );
 
-  const notifyError = (provider: string, err: unknown) =>
+  const notifyError = (provider: string, err: unknown, context: string) =>
     dispatchToast(
-      <Toast>
-        <ToastTitle>{provider}でサインイン</ToastTitle>
-        <ToastBody>{String(err)}</ToastBody>
-      </Toast>,
+      <ErrorToast
+        title={`${provider}でサインイン`}
+        err={err}
+        context={context}
+        details={context.startsWith("discord_") ? getAuthLogExcerpt : undefined}
+      />,
       { intent: "error" },
     );
 
@@ -222,7 +233,7 @@ function AppShell() {
         notifySuccess("Discord", result.display_name);
         refreshAuthStatus();
       })
-      .catch((err) => notifyError("Discord", err))
+      .catch((err) => notifyError("Discord", err, "discord_sign_in"))
       .finally(() => setDiscordSigningIn(false));
   };
 
@@ -233,7 +244,7 @@ function AppShell() {
         notifySuccess("Microsoft", result.display_name);
         refreshAuthStatus();
       })
-      .catch((err) => notifyError("Microsoft", err))
+      .catch((err) => notifyError("Microsoft", err, "microsoft_sign_in"))
       .finally(() => setMicrosoftSigningIn(false));
   };
 
@@ -241,13 +252,13 @@ function AppShell() {
     ++authRequest.current;
     invoke("sign_out_discord")
       .then(() => refreshAuthStatus())
-      .catch((err) => notifyError("Discord", err));
+      .catch((err) => notifyError("Discord", err, "discord_sign_out"));
   };
 
   const handleMicrosoftSignOut = () => {
     invoke("sign_out_microsoft")
       .then(() => refreshAuthStatus())
-      .catch((err) => notifyError("Microsoft", err));
+      .catch((err) => notifyError("Microsoft", err, "microsoft_sign_out"));
   };
 
   return (
@@ -343,6 +354,11 @@ function AppShell() {
               保存済みのDiscord認証を更新できませんでした。長期間ランチャーを起動していなかった場合や、Discordの連携が解除された場合は、再度サインインしてください。
             </DialogContent>
             <DialogActions>
+              <SendLogLink
+                context="discord_reauthentication_required"
+                err={authStatus.discord_error ?? "Discordの再認証が必要です"}
+                details={getAuthLogExcerpt}
+              />
               <Button onClick={() => setReauthenticationOpen(false)}>後で</Button>
               <Button appearance="primary" disabled={discordSigningIn} onClick={() => {
                 setReauthenticationOpen(false);
@@ -364,11 +380,13 @@ export default function App() {
 
   return (
     <FluentProvider theme={theme} style={{ height: "100%" }}>
-      <AppUpdateProvider>
-        <LaunchStatusProvider>
-          <AppShell />
-        </LaunchStatusProvider>
-      </AppUpdateProvider>
+      <ErrorBoundary>
+        <AppUpdateProvider>
+          <LaunchStatusProvider>
+            <AppShell />
+          </LaunchStatusProvider>
+        </AppUpdateProvider>
+      </ErrorBoundary>
     </FluentProvider>
   );
 }

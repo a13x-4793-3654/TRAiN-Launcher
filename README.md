@@ -58,6 +58,7 @@ TRAiN Launcher は、TRAiN 管理下のサーバーに参加しているユー�
     "timestamp": "2026-12-29T04:51:00Z",
     "launcher_version": "0.1.14",
     "os": "windows",
+    "channel": "production",
     "context": "discord_auth",
     "message": "Discordの認証を更新できませんでした。通信状態を確認して再試行してください",
     "details": null
@@ -65,6 +66,7 @@ TRAiN Launcher は、TRAiN 管理下のサーバーに参加しているユー�
   ```
   - `context`: どの操作で発生したエラーかを示す識別子(例: `discord_auth`/`launch_profile`/`save_profile` など、対応するTauri commandに由来)
   - `message`: 画面に表示済みのエラーメッセージ本文
+  - `channel`: このビルドのリリースチャンネル(`production`/`dogfood`。ローカル開発ビルドでは `development`)。Dogfood版とProduction版を分けて調査したい場合に使う。詳細は後述「Dogfood版とProduction版(リリースチャンネル)」を参照
   - `details`: 任意の追加情報。Discordの認証エラーの場合は `auth.log` の全文を含むことがあります(極端に大きい場合のみ安全のため直近側を残して先頭を切り詰めます)
   - アクセストークン・リフレッシュトークン・client_secret等の機微情報は送信しません
 - React全体を囲む`ErrorBoundary`もレンダリング時の例外をキャッチし、同じ「ログを送信」導線を提供します
@@ -95,6 +97,7 @@ TRAiN Launcher は、TRAiN 管理下のサーバーに参加しているユー�
 - アップデートが見つかった場合、画面上部(全タブ共通)にバナーを表示し、「今すぐアップデート」でダウンロード・インストール・再起動まで行う。「後で」を押すと、次回起動時まで再表示しない
 - 設定画面にも「ランチャー本体」セクションがあり、現在のバージョン表示・手動でのアップデート確認・適用が行える
 - 更新情報の配布元は GitHub Releases (`https://github.com/a13x-4793-3654/TRAiN-Launcher/releases/latest/download/latest.json`)。配布物の署名検証用の公開鍵は `apps/desktop/tauri.conf.json` の `plugins.updater.pubkey` に埋め込み済み。リリースの作成・署名は `.github/workflows/release.yml` が自動で行う(詳細は本README末尾の「リリース手順」を参照)
+- **Production版とDogfood版でアップデート通知は完全に分離される**。Dogfood版(後述)はビルド時に別のアップデーターエンドポイント(`releases/download/dogfood-latest/latest.json`)を埋め込んでいるため、Dogfood版はDogfoodの新しいビルドのみを、Production版はProductionの新しい公開リリースのみを検知する。詳細は「Dogfood版とProduction版(リリースチャンネル)」を参照
 
 ## 開発環境セットアップ
 
@@ -238,6 +241,46 @@ frontend/          # React + Vite + TypeScript + Fluent UI React v9 (`@fluentui/
 - 秘密鍵とパスワードは、このリポジトリの GitHub Actions Secrets (`TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) に設定済み。**秘密鍵はリポジトリのどこにもコミットしておらず、ローテーションする場合は鍵を再生成のうえSecretsと`pubkey`を両方更新する必要がある**
 - 本番TRAiN APIのベースURLは、このリポジトリの GitHub Actions Variables (`TRAIN_LAUNCHER_API_BASE_URL`、Settings > Secrets and variables > Actions > Variables タブ)に設定済み。リリースビルド時にこの値が `crates/train-api/src/lib.rs` の `DEFAULT_API_BASE_URL` へ埋め込まれ、一般ユーザーが環境変数を何も設定しなくても実データに接続できるようになる(値自体は秘匿情報ではないが、ソースコードへ直接ハードコードせず変更可能にするため変数化している)。この変数を変更した場合、既存のリリース済みバイナリには反映されないため、変更後に新しいバージョンをリリースし直す必要がある
 - MS/DiscordのクライアントIDも同様に GitHub Actions Variables (`TRAIN_LAUNCHER_MS_CLIENT_ID` / `TRAIN_LAUNCHER_DISCORD_CLIENT_ID`)に設定済み。リリースビルド時に `crates/auth/src/config.rs` の `DEFAULT_MS_CLIENT_ID` / `DEFAULT_DISCORD_CLIENT_ID` へ埋め込まれ、一般ユーザーが環境変数を何も設定しなくてもサインインできるようになる。いずれも公開クライアント向けのクライアントIDであり秘匿情報ではないためVariablesを使っている。**Discordのclient_secretはビルドに埋め込んでいない**(デスクトップアプリへ埋め込んでも実質的に秘匿できないため。本プロジェクトのDiscordアプリはclient_secret無しで動作することを確認済み)
+
+## Dogfood版とProduction版(リリースチャンネル)
+
+TRAiN Launcherは **Production版**(TRAiN本体から配布する正式版)と **Dogfood版**(GitHubから直接ダウンロードできる先行検証版)の、2つの独立したリリースチャンネルを持ちます。両者は同一ソース・同一バージョン番号から、異なる製品設定でビルドされた**別々のアプリケーション**として共存でき、同じPCに両方インストールすることも可能です。
+
+| | Production版 | Dogfood版 |
+| --- | --- | --- |
+| 製品名/ウィンドウタイトル | `TRAiN Launcher` | `TRAiN Launcher (Dogfood)` |
+| アプリID(`identifier`) | `com.train.launcher` | `com.train.launcher.dogfood` |
+| アイコン | 通常アイコン | 左下に「DF」の帯バッジ付きアイコン(タスクバーで一目で区別できる) |
+| 配布経路 | TRAiN本体(TRAiN Link等)経由、または GitHub Releases の公開(non-prerelease)リリース | GitHub Releases から直接ダウンロード(常にprereleaseとして公開される `dogfood-latest` タグの成果物) |
+| Gitタグ | `v*` (例: `v0.2.0`) | `df-v*` (例: `df-v0.2.0`) |
+| ビルドワークフロー | `.github/workflows/release.yml` | `.github/workflows/release-dogfood.yml` |
+| リリース種別 | 下書き(draft)として作成、手動でPublishするまで非公開・アップデーターからも非参照 | `prerelease: true` で即座に自動公開(手動Publish不要) |
+| GitHub Release / タグ名 | トリガーとなったタグと同名(例: `v0.2.0`) | 常に固定タグ `dogfood-latest`(新しいDogfoodビルドをpushするたびに前回の `dogfood-latest` リリース・タグを削除して上書き。実際にトリガーとなった `df-v*` タグ名はリリースタイトルに残る) |
+| アップデーター確認先 | `releases/latest/download/latest.json`(GitHubの「最新の公開リリース」エイリアス。prereleaseは対象外) | `releases/download/dogfood-latest/latest.json`(固定タグを直接指すため、prereleaseでも検知できる) |
+| ビルド時の `TRAIN_LAUNCHER_CHANNEL` | `production` | `dogfood` (`get_launch_channel` コマンド、および「ログを送信」機能のJSONペイロードの `channel` フィールドから確認可能。ローカル開発ビルドでは未設定のため `development` になる) |
+
+バージョン番号(`tauri.conf.json`の`version`・`Cargo.toml`の`workspace.package.version`)自体はProduction版・Dogfood版で共通です。タグのプレフィックス(`v*` / `df-v*`)だけがチャンネルを決定します。
+
+### 想定している運用フロー(段階的リリース)
+
+1. 新バージョンの変更をマージしたら、まず **Dogfoodタグ** (`df-v0.2.0`) をpushし、Dogfood版を先行公開する
+   ```powershell
+   git tag df-v0.2.0
+   git push origin df-v0.2.0
+   ```
+   `release-dogfood.yml` がビルド・署名を行い、`dogfood-latest` へ即座に自動公開する。既存のDogfoodユーザーは次回起動時(または手動確認時)にアップデート通知を受け取る。Production版ユーザーには一切通知されない
+2. Dogfood版で問題がないことを確認できたら、**同じ内容をProductionとして公開**するため、通常どおり **Production用タグ** (`v0.2.0`) をpushする(既存の「リリース手順」の手順1〜4を参照)
+   ```powershell
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+   Production版ユーザーにのみ、新バージョンのアップデート通知が届くようになる
+3. もしDogfood検証で問題が見つかった場合は、修正をマージしたうえで新しいDogfoodタグ(例: `df-v0.2.1`)を再度pushして検証し直す。Production版へは、問題のあったバージョンのタグをpushしない限り何も変化しない
+
+### 事前準備(Dogfood固有、初回のみ・設定済み)
+
+- Dogfood版は、Production版と同じ本番TRAiN API・MS/DiscordクライアントID・署名鍵(Secrets/Variables)を共用する(配布チャンネルが異なるだけで、接続先バックエンドは同じアプリのため)。Dogfood固有のSecrets/Variablesを追加で用意する必要はない
+- Dogfood用アイコン一式は `apps/desktop/icons-dogfood/` に、Dogfood用のTauri設定上書きファイルは `apps/desktop/tauri.dogfood.conf.json` にそれぞれ配置済み。アイコンや製品名を変更したい場合はこれらを編集する
 
 ## ステータス
 

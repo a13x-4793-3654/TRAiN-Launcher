@@ -1,0 +1,118 @@
+name: Release (Dogfood)
+
+# バージョンタグ `df-v*` (例: `df-v0.2.0`) をpushすると、Dogfood版
+# (`apps/desktop/tauri.dogfood.conf.json` で製品名・アプリID・アイコン・
+# アップデーターエンドポイントをProduction版と分離したビルド)を
+# Windows/macOS/Linux向けにビルドし、GitHub Releaseへ公開する。
+#
+# Production版 (`release.yml`) との違い:
+# - トリガーは `df-v*` タグ (Production は `v*`)。
+# - `--config tauri.dogfood.conf.json` を付与してビルドし、製品名
+#   「TRAiN Launcher (Dogfood)」・専用アプリID・専用アイコン(タスクバーの
+#   「DF」バッジ)・専用アップデーターエンドポイントを使う。
+# - ビルド時環境変数 `TRAIN_LAUNCHER_CHANNEL=dogfood` を設定する
+#   (`apps/desktop/src/lib.rs` の `LAUNCH_CHANNEL` に埋め込まれ、
+#   エラーレポート送信時のペイロードにも含まれる。Production版は `production`)。
+# - リリースは `dogfood-latest` という固定タグへ**上書き**で公開する
+#   (`prerelease: true`, `releaseDraft: false` で即座に一般公開)。
+#   GitHubの `/releases/latest/download/...` はprereleaseを除外してしまうため、
+#   アップデーターエンドポイントは `releases/download/dogfood-latest/latest.json`
+#   という固定パスを直接指す (`tauri.dogfood.conf.json` 参照)。これにより
+#   Dogfoodアプリは常に最新のDogfoodビルドだけを検知し、Production版の
+#   アップデート通知とは完全に分離される。
+# - 実際にトリガーとなった `df-v*` タグ名はリリースタイトルに残すが
+#   (`releaseName`)、Gitタグ・GitHub Release自体は `dogfood-latest` 固定。
+#   マトリクス4ジョブが同時に同じタグを作り直そうとして競合しないよう、
+#   ビルド開始前に非マトリクスの `cleanup` ジョブで既存の `dogfood-latest`
+#   リリース/タグを削除しておく (`needs: cleanup` で順序を保証)。
+#
+# バージョン番号自体 (`tauri.conf.json`の`version`/ `Cargo.toml`の
+# `workspace.package.version`) はDogfoodとProductionで共通。「同じビルドを
+# Dogfoodで先行検証し、問題なければProductionとして公開する」運用を想定し、
+# Dogfood検証後にProduction用の `v*` タグを別途pushすることで同じ内容を
+# Production版として公開する。
+#
+# 事前準備は `release.yml` と同じSecrets/Variablesを共用する(同一の
+# バックエンド/OAuthアプリに接続する、配布チャンネルのみ異なるビルドのため)。
+on:
+  push:
+    tags:
+      - "df-v*"
+  workflow_dispatch:
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - name: Delete previous dogfood-latest release and tag
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete dogfood-latest --yes --cleanup-tag --repo "${{ github.repository }}" || true
+
+  release:
+    needs: cleanup
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: "macos-latest" # Apple Silicon (M1以降)向け
+            args: "--target aarch64-apple-darwin --config tauri.dogfood.conf.json"
+          - platform: "macos-latest" # Intel Mac向け
+            args: "--target x86_64-apple-darwin --config tauri.dogfood.conf.json"
+          - platform: "ubuntu-22.04"
+            args: "--config tauri.dogfood.conf.json"
+          - platform: "windows-latest"
+            args: "--config tauri.dogfood.conf.json"
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - name: Install system dependencies (Ubuntu only)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Install npm dependencies (workspace root)
+        run: npm ci
+
+      - name: Build and release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TRAIN_LAUNCHER_DEFAULT_API_BASE_URL: ${{ vars.TRAIN_LAUNCHER_API_BASE_URL }}
+          TRAIN_LAUNCHER_DEFAULT_MS_CLIENT_ID: ${{ vars.TRAIN_LAUNCHER_MS_CLIENT_ID }}
+          TRAIN_LAUNCHER_DEFAULT_DISCORD_CLIENT_ID: ${{ vars.TRAIN_LAUNCHER_DISCORD_CLIENT_ID }}
+          TRAIN_LAUNCHER_CHANNEL: dogfood
+        with:
+          projectPath: apps/desktop
+          updaterJsonPreferNsis: true
+          tagName: dogfood-latest
+          releaseName: "TRAiN Launcher Dogfood ${{ github.ref_name }}"
+          releaseBody: "Dogfood build built from `${{ github.ref_name }}`. See the assets to download this version and install. This channel updates independently from the Production release."
+          releaseDraft: false
+          prerelease: true
+          args: ${{ matrix.args }}

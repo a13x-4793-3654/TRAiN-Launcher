@@ -124,11 +124,15 @@ export function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [appVersion, setAppVersion] = useState<string | null>(null);
+  const [launchChannel, setLaunchChannel] = useState<string | null>(null);
 
   useEffect(() => {
     getVersion()
       .then(setAppVersion)
       .catch((err) => console.error("failed to read app version", err));
+    invoke<string>("get_launch_channel")
+      .then(setLaunchChannel)
+      .catch((err) => console.error("failed to read launch channel", err));
   }, []);
 
   const refreshAuthStatus = () => {
@@ -382,6 +386,9 @@ export function SettingsPage() {
         </Title3>
         <Body1 as="p" block>
           現在のバージョン: {appVersion ?? "取得中..."}
+          {launchChannel && launchChannel !== "production" && (
+            <> (チャンネル: {launchChannel})</>
+          )}
         </Body1>
 
         <div className={styles.actions}>

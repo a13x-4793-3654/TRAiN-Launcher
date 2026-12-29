@@ -27,6 +27,33 @@ use game_activity::GameActivity;
 const DISCORD_REFRESH_MARGIN_SECS: i64 = 5 * 60;
 const DISCORD_REFRESH_CHECK_INTERVAL: Duration = Duration::from_secs(60);
 
+/// このビルドのリリースチャンネル(`production`/`dogfood`)。
+///
+/// ソースコードに直接ハードコードせず、**ビルド時**の環境変数
+/// `TRAIN_LAUNCHER_CHANNEL` から [`option_env!`] で埋め込む
+/// (`crates/train-api/src/lib.rs` の `DEFAULT_API_BASE_URL` と同じ方式)。
+/// `.github/workflows/release.yml`(Production)は`production`を、
+/// `.github/workflows/release-dogfood.yml`(Dogfood)は`dogfood`を設定する。
+/// ローカル開発でこのビルド時環境変数を設定しなかった場合は`development`となる。
+pub(crate) const LAUNCH_CHANNEL: &str = match option_env!("TRAIN_LAUNCHER_CHANNEL") {
+    Some(value) => value,
+    None => "development",
+};
+
+#[cfg(test)]
+mod launch_channel_tests {
+    /// ビルド時環境変数 `TRAIN_LAUNCHER_CHANNEL` が [`option_env!`] 経由で
+    /// `LAUNCH_CHANNEL` へ正しく埋め込まれることを確認する回帰テスト。
+    /// 未設定でビルドした場合は`development`になる(ローカル開発時の既定)ことも検証する。
+    #[test]
+    fn launch_channel_reflects_build_time_env_var() {
+        match option_env!("TRAIN_LAUNCHER_CHANNEL") {
+            Some(expected) => assert_eq!(super::LAUNCH_CHANNEL, expected),
+            None => assert_eq!(super::LAUNCH_CHANNEL, "development"),
+        }
+    }
+}
+
 #[derive(Default)]
 struct DiscordCredentials(tokio::sync::Mutex<DiscordSessionState>);
 
@@ -492,6 +519,13 @@ async fn get_auth_status(app_handle: AppHandle) -> Result<AuthStatus, String> {
         discord_reauthentication_required,
         discord_error,
     })
+}
+
+/// このビルドのリリースチャンネル(`production`/`dogfood`/`development`)を返す。
+/// Settings画面で現在のチャンネルを表示するために使う。
+#[tauri::command]
+fn get_launch_channel() -> &'static str {
+    LAUNCH_CHANNEL
 }
 
 /// アプリ全体の設定(Javaパス/ゲームディレクトリの上書き)を取得する。
@@ -2249,6 +2283,7 @@ pub fn run() {
             reset_server_profile_mods,
             get_app_settings,
             save_app_settings,
+            get_launch_channel,
             crash_reports::list_pending_crash_reports,
             crash_reports::submit_crash_report,
             crash_reports::dismiss_crash_report,

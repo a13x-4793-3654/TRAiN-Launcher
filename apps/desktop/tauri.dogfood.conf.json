@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "TRAiN Launcher (Dogfood)",
+  "identifier": "com.train.launcher.dogfood",
+  "app": {
+    "windows": [
+      {
+        "title": "TRAiN Launcher (Dogfood)",
+        "width": 1100,
+        "height": 720,
+        "minWidth": 800,
+        "minHeight": 560
+      }
+    ]
+  },
+  "bundle": {
+    "icon": [
+      "icons-dogfood/32x32.png",
+      "icons-dogfood/128x128.png",
+      "icons-dogfood/128x128@2x.png",
+      "icons-dogfood/icon.icns",
+      "icons-dogfood/icon.ico"
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/a13x-4793-3654/TRAiN-Launcher/releases/download/dogfood-latest/latest.json"
+      ]
+    }
+  }
+}

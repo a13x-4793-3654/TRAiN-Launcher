@@ -33,6 +33,9 @@ pub struct ErrorReportPayload {
     pub launcher_version: String,
     /// 実行環境のOS(`windows`/`macos`/`linux`等、`std::env::consts::OS`)。
     pub os: String,
+    /// このビルドのリリースチャンネル(`production`/`dogfood`/`development`)。
+    /// Dogfood限定の不具合かどうかの切り分けに使う。
+    pub channel: String,
     /// どの操作で発生したエラーか(例: "discord_auth"/"launch_profile"/"save_profile")。
     pub context: String,
     /// エラーメッセージ本文(既にユーザーへ表示されている文言を想定)。
@@ -52,6 +55,7 @@ pub fn build_error_report_payload(
         timestamp,
         launcher_version: env!("CARGO_PKG_VERSION").to_string(),
         os: std::env::consts::OS.to_string(),
+        channel: crate::LAUNCH_CHANNEL.to_string(),
         context: context.to_string(),
         message: message.to_string(),
         details: details
@@ -147,6 +151,7 @@ mod tests {
         assert_eq!(payload.details.as_deref(), Some("auth.log excerpt"));
         assert_eq!(payload.launcher_version, env!("CARGO_PKG_VERSION"));
         assert_eq!(payload.os, std::env::consts::OS);
+        assert_eq!(payload.channel, crate::LAUNCH_CHANNEL);
     }
 
     #[test]
@@ -175,6 +180,7 @@ mod tests {
         assert!(value["details"].is_null());
         assert_eq!(value["os"], std::env::consts::OS);
         assert_eq!(value["launcher_version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(value["channel"], crate::LAUNCH_CHANNEL);
     }
 
     #[test]

@@ -6,8 +6,9 @@
 //! トリガー等を想定)へJSONでPOSTする。
 //!
 //! - 送信は常にユーザー操作がトリガーであり、自動送信は行わない(プライバシー配慮)。
-//! - 送信先は環境変数 [`LOG_WEBHOOK_URL_ENV_VAR`] で指定する(詳細はREADME参照)。
-//!   未設定の場合は明確なエラーを返し、送信は行わない。
+//! - 送信先は環境変数 [`LOG_WEBHOOK_URL_ENV_VAR`](実行時)、未設定の場合はビルド時に
+//!   埋め込まれた [`DEFAULT_LOG_WEBHOOK_URL`] で指定する(詳細はREADME参照)。
+//!   どちらも未設定の場合は明確なエラーを返し、送信は行わない。
 //! - **アクセストークン・リフレッシュトークン・client_secret等の機微情報を
 //!   絶対に含めないこと**。`message`/`details` はフロントエンドの表示用エラー文言
 //!   (既にユーザーへ表示されている内容)をそのまま使うことを前提とする。
@@ -17,6 +18,24 @@ use serde::Serialize;
 /// Webhook送信先を指定する環境変数名。実際のURLはリポジトリに含めず、
 /// ビルド/実行環境側で設定する(`TRAIN_LAUNCHER_API_BASE_URL` 等と同じ方式)。
 pub const LOG_WEBHOOK_URL_ENV_VAR: &str = "TRAIN_LAUNCHER_LOG_WEBHOOK_URL";
+
+/// [`LOG_WEBHOOK_URL_ENV_VAR`](実行時)が未設定の場合に使われる既定のWebhook URL。
+///
+/// ソースコードに直接ハードコードせず、**ビルド時**の環境変数
+/// `TRAIN_LAUNCHER_DEFAULT_LOG_WEBHOOK_URL` から [`option_env!`] で埋め込む
+/// (`crates/train-api/src/lib.rs` の `DEFAULT_API_BASE_URL` と同じ方式)。
+/// 公式リリースビルド(`.github/workflows/release.yml` / `release-dogfood.yml`)は、
+/// この値をGitHub Actions **Secrets**(`TRAIN_LAUNCHER_LOG_WEBHOOK_URL`。MS/Discordの
+/// クライアントIDとは異なり、知られるとPower Automateフローへ任意のデータを送信できて
+/// しまうためVariablesではなくSecretsを使う)から渡すことで、一般ユーザーが環境変数を
+/// 何も設定しなくても「ログを送信」機能が使えるようになる。ローカル開発でこのビルド時
+/// 環境変数を設定しなかった場合は空文字列となり、[`LOG_WEBHOOK_URL_ENV_VAR`] も未設定なら
+/// 「ログ送信先が設定されていません」エラーになる(従来通りのローカル開発時の既定動作)。
+pub const DEFAULT_LOG_WEBHOOK_URL: &str =
+    match option_env!("TRAIN_LAUNCHER_DEFAULT_LOG_WEBHOOK_URL") {
+        Some(value) => value,
+        None => "",
+    };
 
 const SEND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
@@ -93,17 +112,29 @@ pub async fn send_error_report(payload: &ErrorReportPayload) -> Result<(), Strin
     Ok(())
 }
 
-/// 環境変数からWebhook URLを読み取る。未設定・空文字の場合は分かりやすいエラーを返す。
-fn webhook_url() -> Result<String, String> {
-    std::env::var(LOG_WEBHOOK_URL_ENV_VAR)
-        .ok()
+/// 実行時の値(`Some`かつ空文字でなければ)を優先し、そうでなければビルド時の既定値
+/// (空文字でなければ)を使う共通ロジック(`crates/auth/src/config.rs`の
+/// `resolve_client_id`と同じ考え方)。どちらも使えない場合は`None`。
+fn resolve_env_or_default(runtime_value: Option<String>, build_default: &str) -> Option<String> {
+    runtime_value
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
-        .ok_or_else(|| {
-            format!(
-                "ログ送信先が設定されていません(環境変数 {LOG_WEBHOOK_URL_ENV_VAR} を設定してください)"
-            )
-        })
+        .or_else(|| (!build_default.is_empty()).then(|| build_default.to_string()))
+}
+
+/// 実行時環境変数 [`LOG_WEBHOOK_URL_ENV_VAR`] を優先し、未設定・空文字の場合は
+/// ビルド時に埋め込まれた [`DEFAULT_LOG_WEBHOOK_URL`] を使う。どちらも使えない場合は
+/// 分かりやすいエラーを返す。
+fn webhook_url() -> Result<String, String> {
+    resolve_env_or_default(
+        std::env::var(LOG_WEBHOOK_URL_ENV_VAR).ok(),
+        DEFAULT_LOG_WEBHOOK_URL,
+    )
+    .ok_or_else(|| {
+        format!(
+            "ログ送信先が設定されていません(環境変数 {LOG_WEBHOOK_URL_ENV_VAR} を設定してください)"
+        )
+    })
 }
 
 /// フロントエンドの「ログを送信」ボタンから呼び出すTauri command。
@@ -187,13 +218,55 @@ mod tests {
     fn missing_webhook_url_is_reported_clearly() {
         // 他のテストと並行実行されても安全なよう、テスト専用の変数名で検証する代わりに
         // webhook_url() 単体の契約だけを確認する(実際の環境変数は変更しない)。
-        // CI/ローカル双方で TRAIN_LAUNCHER_LOG_WEBHOOK_URL は通常未設定のため、
-        // 未設定時の挙動のみ確認する。既に設定されている環境では意味のある
+        // CI/ローカル双方で TRAIN_LAUNCHER_LOG_WEBHOOK_URL およびビルド時既定値は通常
+        // 未設定のため、未設定時の挙動のみ確認する。既に設定されている環境では意味のある
         // 追加検証ができないためスキップする。
-        if std::env::var(LOG_WEBHOOK_URL_ENV_VAR).is_ok() {
+        if std::env::var(LOG_WEBHOOK_URL_ENV_VAR).is_ok() || !DEFAULT_LOG_WEBHOOK_URL.is_empty() {
             return;
         }
         let err = webhook_url().expect_err("should fail without a configured webhook URL");
         assert!(err.contains(LOG_WEBHOOK_URL_ENV_VAR));
+    }
+
+    /// ビルド時環境変数 `TRAIN_LAUNCHER_DEFAULT_LOG_WEBHOOK_URL` が [`option_env!`] 経由で
+    /// [`DEFAULT_LOG_WEBHOOK_URL`] へ正しく埋め込まれることを確認する回帰テスト。
+    /// 未設定でビルドした場合は空文字列になる(ローカル開発時の既定)ことも検証する。
+    #[test]
+    fn default_log_webhook_url_reflects_build_time_env_var() {
+        match option_env!("TRAIN_LAUNCHER_DEFAULT_LOG_WEBHOOK_URL") {
+            Some(expected) => assert_eq!(DEFAULT_LOG_WEBHOOK_URL, expected),
+            None => assert_eq!(DEFAULT_LOG_WEBHOOK_URL, ""),
+        }
+    }
+
+    #[test]
+    fn resolve_env_or_default_prefers_non_empty_runtime_value() {
+        assert_eq!(
+            resolve_env_or_default(
+                Some("https://runtime.example.com/hook".to_string()),
+                "https://build-default.example.com/hook",
+            ),
+            Some("https://runtime.example.com/hook".to_string())
+        );
+    }
+
+    #[test]
+    fn resolve_env_or_default_falls_back_to_build_default_when_runtime_missing_or_blank() {
+        assert_eq!(
+            resolve_env_or_default(None, "https://build-default.example.com/hook"),
+            Some("https://build-default.example.com/hook".to_string())
+        );
+        assert_eq!(
+            resolve_env_or_default(
+                Some("   ".to_string()),
+                "https://build-default.example.com/hook",
+            ),
+            Some("https://build-default.example.com/hook".to_string())
+        );
+    }
+
+    #[test]
+    fn resolve_env_or_default_is_none_when_both_unset() {
+        assert_eq!(resolve_env_or_default(None, ""), None);
     }
 }

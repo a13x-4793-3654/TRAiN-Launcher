@@ -106,7 +106,7 @@ fn webhook_url() -> Result<String, String> {
 ///
 /// `context` はどの操作で発生したエラーかを示す短い識別子(例: "discord_auth")、
 /// `message` は画面に表示済みのエラーメッセージ、`details` は任意の追加情報
-/// (Discordの認証エラーの場合はauth.logの直近抜粋等)。
+/// (Discordの認証エラーの場合はauth.logの全文等)。
 #[tauri::command]
 pub async fn report_error(
     context: String,
@@ -118,14 +118,15 @@ pub async fn report_error(
     send_error_report(&payload).await
 }
 
-/// Discordの認証エラーを報告する際に添付する、直近のauth.log抜粋を取得する。
+/// Discordの認証エラーを報告する際に添付する、auth.logの全文を取得する。
+/// 不具合発生までの経緯を最初から追跡できるよう、直近の抜粋ではなく全文を返す
+/// (ただし極端に大きい場合は `auth_log::read_all` 内で安全のため末尾側のみに切り詰められる)。
 ///
-/// `auth_log::tail` はログファイルが存在しない・読み取れない場合は `None` を返すだけで
-/// エラーにはしない(「ログを送信」操作自体は抜粋なしでも継続できるようにするため)。
+/// `auth_log::read_all` はログファイルが存在しない・読み取れない場合は `None` を返すだけで
+/// エラーにはしない(「ログを送信」操作自体はログなしでも継続できるようにするため)。
 #[tauri::command]
-pub fn get_auth_log_excerpt() -> Option<String> {
-    const MAX_LINES: usize = 50;
-    train_launcher_auth::auth_log::tail(MAX_LINES)
+pub fn get_auth_log_full() -> Option<String> {
+    train_launcher_auth::auth_log::read_all()
 }
 
 #[cfg(test)]

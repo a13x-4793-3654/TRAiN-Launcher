@@ -45,7 +45,7 @@ import { UpdateBanner } from "./UpdateBanner";
 import { GameDataOperationModal } from "./GameActivity";
 import { CrashReportConsentModal } from "./CrashReportConsent";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { APP_TOASTER_ID, getAuthLogExcerpt } from "./errorReport";
+import { APP_TOASTER_ID, getAuthLogFull } from "./errorReport";
 import { ErrorToast, SendLogLink } from "./SendLogAction";
 
 const TOASTER_ID = APP_TOASTER_ID;
@@ -150,7 +150,7 @@ function AppShell() {
               title="Discordの認証更新を再試行します"
               err={status.discord_error}
               context="discord_auth"
-              details={getAuthLogExcerpt}
+              details={getAuthLogFull}
             />,
             { intent: "warning" },
           );
@@ -220,7 +220,7 @@ function AppShell() {
         title={`${provider}でサインイン`}
         err={err}
         context={context}
-        details={context.startsWith("discord_") ? getAuthLogExcerpt : undefined}
+        details={context.startsWith("discord_") ? getAuthLogFull : undefined}
       />,
       { intent: "error" },
     );
@@ -357,7 +357,7 @@ function AppShell() {
               <SendLogLink
                 context="discord_reauthentication_required"
                 err={authStatus.discord_error ?? "Discordの再認証が必要です"}
-                details={getAuthLogExcerpt}
+                details={getAuthLogFull}
               />
               <Button onClick={() => setReauthenticationOpen(false)}>後で</Button>
               <Button appearance="primary" disabled={discordSigningIn} onClick={() => {

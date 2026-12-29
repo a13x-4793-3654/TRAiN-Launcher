@@ -22,7 +22,7 @@ export function errorMessage(err: unknown): string {
  *
  * @param context どの操作で発生したエラーか(例: "discord_auth"/"launch_profile")。
  * @param err 発生したエラー。
- * @param details 任意の追加情報(例: auth.logの直近抜粋)。機微情報を含めないこと。
+ * @param details 任意の追加情報(例: auth.logの全文)。機微情報を含めないこと。
  */
 export async function reportError(
   context: string,
@@ -37,14 +37,14 @@ export async function reportError(
 }
 
 /**
- * Discordの認証ログ(auth.log)の直近抜粋を取得する。
+ * Discordの認証ログ(auth.log)の全文を取得する。
  * 取得できない場合(ログファイルが無い場合を含む)は`null`を返す。
  */
-export async function getAuthLogExcerpt(): Promise<string | null> {
+export async function getAuthLogFull(): Promise<string | null> {
   try {
-    return await invoke<string | null>("get_auth_log_excerpt");
+    return await invoke<string | null>("get_auth_log_full");
   } catch (err) {
-    console.error("failed to read auth log excerpt", err);
+    console.error("failed to read auth log", err);
     return null;
   }
 }

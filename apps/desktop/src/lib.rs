@@ -2253,7 +2253,7 @@ pub fn run() {
             crash_reports::submit_crash_report,
             crash_reports::dismiss_crash_report,
             error_report::report_error,
-            error_report::get_auth_log_excerpt,
+            error_report::get_auth_log_full,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -65,7 +65,7 @@ TRAiN Launcher は、TRAiN 管理下のサーバーに参加しているユー�
   ```
   - `context`: どの操作で発生したエラーかを示す識別子(例: `discord_auth`/`launch_profile`/`save_profile` など、対応するTauri commandに由来)
   - `message`: 画面に表示済みのエラーメッセージ本文
-  - `details`: 任意の追加情報。Discordの認証エラーの場合は `auth.log` の直近抜粋を含むことがあります
+  - `details`: 任意の追加情報。Discordの認証エラーの場合は `auth.log` の全文を含むことがあります(極端に大きい場合のみ安全のため直近側を残して先頭を切り詰めます)
   - アクセストークン・リフレッシュトークン・client_secret等の機微情報は送信しません
 - React全体を囲む`ErrorBoundary`もレンダリング時の例外をキャッチし、同じ「ログを送信」導線を提供します
 

@@ -18,7 +18,7 @@ export interface SendLogLinkProps {
   /** 送信するエラー内容。 */
   err: unknown;
   /**
-   * 任意の追加情報(例: auth.logの直近抜粋)。関数を渡すと、実際にクリックされた
+   * 任意の追加情報(例: auth.logの全文)。関数を渡すと、実際にクリックされた
    * 時点でのみ遅延評価する(常時取得するコストを避けるため)。機微情報を含めないこと。
    */
   details?: string | null | (() => Promise<string | null>);

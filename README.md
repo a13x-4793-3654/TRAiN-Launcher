@@ -50,8 +50,8 @@ TRAiN Launcher は、TRAiN 管理下のサーバーに参加しているユー�
 
 ### ログの送信(不具合調査用)
 
-- Discordの認証エラーに限らず、ランチャー内のエラー表示(トースト/`MessageBar`/描画エラー時のフォールバック画面)には「ログを送信」リンクが付いています。押した場合に限り、エラーの概要を環境変数 `TRAIN_LAUNCHER_LOG_WEBHOOK_URL` で指定したWebhook URL(Power Automateの「HTTPリクエストの受信時」トリガー等を想定)へJSONでPOSTします。**自動送信は行わず、常にユーザー操作がトリガーです**
-- `TRAIN_LAUNCHER_LOG_WEBHOOK_URL` が未設定の場合は「ログ送信先が設定されていません」という明確なエラーを表示します(`TRAIN_LAUNCHER_API_BASE_URL` 等と同じ方式で、実際のURL値はリポジトリに含めずビルド/実行環境側で設定してください)
+- Discordの認証エラーに限らず、ランチャー内のエラー表示(トースト/`MessageBar`/描画エラー時のフォールバック画面)には「ログを送信」リンクが付いています。押した場合に限り、エラーの概要を環境変数 `TRAIN_LAUNCHER_LOG_WEBHOOK_URL`(未設定時はビルド時に埋め込まれた既定URL、後述)で指定したWebhook URL(Power Automateの「HTTPリクエストの受信時」トリガー等を想定)へJSONでPOSTします。**自動送信は行わず、常にユーザー操作がトリガーです**
+- 公式配布版(GitHub Releasesのビルド)は、リリースCI(`.github/workflows/release.yml` / `release-dogfood.yml`)がGitHub Actions **Secrets** の `TRAIN_LAUNCHER_LOG_WEBHOOK_URL` からWebhook URLをビルド時に埋め込む([`DEFAULT_LOG_WEBHOOK_URL`](apps/desktop/src/error_report.rs))ため、一般ユーザーは環境変数を何も設定しなくても「ログを送信」が使えます。この既定値が埋め込まれていない場合(ローカル開発ビルドなど)、実行時環境変数 `TRAIN_LAUNCHER_LOG_WEBHOOK_URL` も未設定なら「ログ送信先が設定されていません」という明確なエラーを表示します(詳細は下記「ログ送信機能を試すための環境変数」を参照)
 - 送信するJSONペイロードの例(Power Automate側で「HTTPリクエストの受信時」トリガーのJSONスキーマを生成する際の参考用):
   ```json
   {
@@ -189,11 +189,11 @@ npm run dev
 
 ### ログ送信機能を試すための環境変数
 
-「ログの送信」リンク(前述)は、以下の環境変数を設定しない限り「ログ送信先が設定されていません」というエラーになります。
+公式配布版(GitHub Releasesのビルド)は、リリースCI(`.github/workflows/release.yml` / `release-dogfood.yml`)がGitHub Actionsの **Secrets** からWebhook URLをビルド時に埋め込むため、一般ユーザーは環境変数を何も設定しなくても「ログを送信」が使えます([`DEFAULT_LOG_WEBHOOK_URL`](apps/desktop/src/error_report.rs))。ローカル開発ビルド(この値を設定せずに`cargo build`/`npm run dev`した場合)はこの既定値が空になるため、以下の**実行時**環境変数を設定しない限り「ログ送信先が設定されていません」というエラーになります。
 
 | 環境変数 | 必須 | 説明 |
 | --- | --- | --- |
-| `TRAIN_LAUNCHER_LOG_WEBHOOK_URL` | 任意(「ログを送信」機能を使う場合のみ必須) | エラーログの送信先Webhook URL(例: Power Automateの「HTTPリクエストの受信時」トリガーのURL)。送信するJSONペイロードの形式は前述「ログの送信(不具合調査用)」を参照。実際のURL値はリポジトリに含めず、ビルド/実行環境側で設定する(`TRAIN_LAUNCHER_API_BASE_URL` 等と同じ方式) |
+| `TRAIN_LAUNCHER_LOG_WEBHOOK_URL` | 任意(公式配布版は既定値を使用。「ログを送信」機能をローカル開発ビルドで試す場合のみ設定が必要) | エラーログの送信先Webhook URL(例: Power Automateの「HTTPリクエストの受信時」トリガーのURL)。送信するJSONペイロードの形式は前述「ログの送信(不具合調査用)」を参照。実際のURL値はリポジトリに含めず、ビルド/実行環境側で設定する(`TRAIN_LAUNCHER_API_BASE_URL` 等と同じ方式) |
 
 例(PowerShellで `cargo tauri dev` の前に設定):
 ```powershell
@@ -241,6 +241,7 @@ frontend/          # React + Vite + TypeScript + Fluent UI React v9 (`@fluentui/
 - 秘密鍵とパスワードは、このリポジトリの GitHub Actions Secrets (`TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) に設定済み。**秘密鍵はリポジトリのどこにもコミットしておらず、ローテーションする場合は鍵を再生成のうえSecretsと`pubkey`を両方更新する必要がある**
 - 本番TRAiN APIのベースURLは、このリポジトリの GitHub Actions Variables (`TRAIN_LAUNCHER_API_BASE_URL`、Settings > Secrets and variables > Actions > Variables タブ)に設定済み。リリースビルド時にこの値が `crates/train-api/src/lib.rs` の `DEFAULT_API_BASE_URL` へ埋め込まれ、一般ユーザーが環境変数を何も設定しなくても実データに接続できるようになる(値自体は秘匿情報ではないが、ソースコードへ直接ハードコードせず変更可能にするため変数化している)。この変数を変更した場合、既存のリリース済みバイナリには反映されないため、変更後に新しいバージョンをリリースし直す必要がある
 - MS/DiscordのクライアントIDも同様に GitHub Actions Variables (`TRAIN_LAUNCHER_MS_CLIENT_ID` / `TRAIN_LAUNCHER_DISCORD_CLIENT_ID`)に設定済み。リリースビルド時に `crates/auth/src/config.rs` の `DEFAULT_MS_CLIENT_ID` / `DEFAULT_DISCORD_CLIENT_ID` へ埋め込まれ、一般ユーザーが環境変数を何も設定しなくてもサインインできるようになる。いずれも公開クライアント向けのクライアントIDであり秘匿情報ではないためVariablesを使っている。**Discordのclient_secretはビルドに埋め込んでいない**(デスクトップアプリへ埋め込んでも実質的に秘匿できないため。本プロジェクトのDiscordアプリはclient_secret無しで動作することを確認済み)
+- 「ログを送信」機能のWebhook URLは、このリポジトリの GitHub Actions **Secrets**(`TRAIN_LAUNCHER_LOG_WEBHOOK_URL`、Settings > Secrets and variables > Actions > **Secrets** タブ。知られるとPower Automateフローへ任意のデータを送信できてしまうため、クライアントIDとは異なりVariablesではなくSecretsを使う)に設定する。リリースビルド時にこの値が `apps/desktop/src/error_report.rs` の `DEFAULT_LOG_WEBHOOK_URL` へ埋め込まれ、一般ユーザーが環境変数を何も設定しなくても「ログを送信」が使えるようになる。Production版・Dogfood版の両方のビルドワークフローが同じSecretを参照するため、既定では両チャンネルのエラーが同じWebhookへ届く(JSONペイロードの `channel` フィールドで送信元を区別できる)。この値を変更した場合、既存のリリース済みバイナリには反映されないため、変更後に新しいバージョンをリリースし直す必要がある
 
 ## Dogfood版とProduction版(リリースチャンネル)
 

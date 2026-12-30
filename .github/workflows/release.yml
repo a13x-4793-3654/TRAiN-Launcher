@@ -85,6 +85,7 @@ jobs:
           TRAIN_LAUNCHER_DEFAULT_API_BASE_URL: ${{ vars.TRAIN_LAUNCHER_API_BASE_URL }}
           TRAIN_LAUNCHER_DEFAULT_MS_CLIENT_ID: ${{ vars.TRAIN_LAUNCHER_MS_CLIENT_ID }}
           TRAIN_LAUNCHER_DEFAULT_DISCORD_CLIENT_ID: ${{ vars.TRAIN_LAUNCHER_DISCORD_CLIENT_ID }}
+          TRAIN_LAUNCHER_DEFAULT_LOG_WEBHOOK_URL: ${{ secrets.TRAIN_LAUNCHER_LOG_WEBHOOK_URL }}
         with:
           projectPath: apps/desktop
           updaterJsonPreferNsis: true

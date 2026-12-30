@@ -61,14 +61,26 @@ TRAiN Launcher は、TRAiN 管理下のサーバーに参加しているユー�
     "channel": "production",
     "context": "discord_auth",
     "message": "Discordの認証を更新できませんでした。通信状態を確認して再試行してください",
-    "details": null
+    "details": null,
+    "diagnostics": {
+      "install_dir": "C:\\Program Files\\TRAiN Launcher",
+      "launcher_data_dir": "C:\\Users\\example\\AppData\\Roaming\\train-launcher",
+      "minecraft_root": "C:\\Users\\example\\AppData\\Roaming\\.minecraft",
+      "game_directory_override": null,
+      "java_path_override": null
+    }
   }
   ```
   - `context`: どの操作で発生したエラーかを示す識別子(例: `discord_auth`/`launch_profile`/`save_profile` など、対応するTauri commandに由来)
   - `message`: 画面に表示済みのエラーメッセージ本文
   - `channel`: このビルドのリリースチャンネル(`production`/`dogfood`。ローカル開発ビルドでは `development`)。Dogfood版とProduction版を分けて調査したい場合に使う。詳細は後述「Dogfood版とProduction版(リリースチャンネル)」を参照
   - `details`: 任意の追加情報。Discordの認証エラーの場合は `auth.log` の全文を含むことがあります(極端に大きい場合のみ安全のため直近側を残して先頭を切り詰めます)
-  - アクセストークン・リフレッシュトークン・client_secret等の機微情報は送信しません
+  - `diagnostics`: インストール先・ゲームディレクトリ・設定状況(ユーザー操作を待たず常に自動収集・添付されます)。環境固有の不具合(インストール先がOneDrive同期フォルダ配下で書き込みが不安定、外部ドライブへゲームディレクトリを上書きしている等)の切り分けに使います
+    - `install_dir`: ランチャー実行ファイルが配置されているディレクトリ(取得に失敗した場合は `null`)
+    - `launcher_data_dir`: TRAiN Launcher自身の設定・プロファイル・`auth.log`等の保存先(`%APPDATA%\train-launcher` 等)
+    - `minecraft_root`: 実際に使用されるMinecraftゲームディレクトリ(設定で上書きされていればそちら、なければ公式Launcherと共有する既定の `.minecraft` 相当)
+    - `game_directory_override` / `java_path_override`: 設定画面でゲームディレクトリ・Javaパスが明示的に上書きされている場合のみその設定値、既定値を使用している場合は `null`
+  - アクセストークン・リフレッシュトークン・client_secret等の機微情報は送信しません(`diagnostics`に含まれるのもローカルファイルパス・設定値のみです)
 - React全体を囲む`ErrorBoundary`もレンダリング時の例外をキャッチし、同じ「ログを送信」導線を提供します
 
 ### 認証

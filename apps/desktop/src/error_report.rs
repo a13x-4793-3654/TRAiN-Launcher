@@ -12,6 +12,9 @@
 //! - **アクセストークン・リフレッシュトークン・client_secret等の機微情報を
 //!   絶対に含めないこと**。`message`/`details` はフロントエンドの表示用エラー文言
 //!   (既にユーザーへ表示されている内容)をそのまま使うことを前提とする。
+//! - インストール先・ゲームディレクトリ・設定状況([`DiagnosticsInfo`])は、ユーザー操作を
+//!   待たず送信のたびに自動収集して添付する(ローカルパス・設定値のみで機微情報ではなく、
+//!   かつ環境固有の不具合切り分けに必須のため)。
 
 use serde::Serialize;
 
@@ -61,6 +64,70 @@ pub struct ErrorReportPayload {
     pub message: String,
     /// 任意の追加情報(例: Discord認証エラーの場合はauth.logの直近抜粋)。
     pub details: Option<String>,
+    /// インストール先・ゲームディレクトリ・設定状況に関する診断情報。
+    /// いずれもユーザー環境のローカルパス・設定値のみで、機微情報は含まない。
+    pub diagnostics: DiagnosticsInfo,
+}
+
+/// インストール先・ゲームディレクトリ・設定状況に関する診断情報。
+///
+/// 「なぜこの環境だけ不具合が起きるか」の切り分け(例: インストール先がOneDrive同期
+/// フォルダ配下で書き込みが不安定、ゲームディレクトリを外部ドライブへ上書きしている等)
+/// に使う。いずれもユーザー自身のマシン上のローカルパス・設定値であり、
+/// アクセストークン・client_secret等の機微情報は含まない。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DiagnosticsInfo {
+    /// ランチャー実行ファイルが配置されているディレクトリ(インストール先の特定用)。
+    /// 実行ファイルパスの取得に失敗した場合は `None`。
+    pub install_dir: Option<String>,
+    /// TRAiN Launcher自身の設定・プロファイル・ログの保存先
+    /// (`%APPDATA%\train-launcher` 等、[`train_launcher_core::paths::default_launcher_root`])。
+    pub launcher_data_dir: String,
+    /// 実際に使用されるMinecraftゲームディレクトリ(設定で上書きされていればそちら、
+    /// なければ公式Launcherと共有する既定の `.minecraft` 相当)。
+    pub minecraft_root: String,
+    /// 設定画面でゲームディレクトリが明示的に上書きされている場合のみ、その設定値。
+    /// 既定値を使用している場合は `None`(その場合 `minecraft_root` が既定値そのもの)。
+    pub game_directory_override: Option<String>,
+    /// 設定画面でJava実行ファイルパスが明示的に指定されている場合のみ、その設定値。
+    pub java_path_override: Option<String>,
+}
+
+/// `Some("")`・`Some("   ")`等の空白のみの設定値を`None`として扱う
+/// (未設定なのか、空文字を明示的に保存したのかをテンプレート側で区別する必要が
+/// ないため)。
+fn normalize_override(value: Option<String>) -> Option<String> {
+    value
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+}
+
+/// 現在の環境から[`DiagnosticsInfo`]を収集する(ファイルシステム・環境変数を読み取る
+/// ため副作用あり)。設定ファイルの読み込みに失敗した場合は未設定として扱う
+/// (診断情報の収集失敗がエラー報告自体を妨げないようにするため)。
+fn collect_diagnostics() -> DiagnosticsInfo {
+    let install_dir = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.to_string_lossy().into_owned()));
+
+    let settings = train_launcher_core::settings::load_settings().unwrap_or_default();
+    let game_directory_override = normalize_override(settings.game_directory);
+    let java_path_override = normalize_override(settings.java_path);
+
+    let minecraft_root =
+        train_launcher_core::paths::effective_minecraft_root(game_directory_override.as_deref());
+
+    DiagnosticsInfo {
+        install_dir,
+        launcher_data_dir: train_launcher_core::paths::default_launcher_root()
+            .to_string_lossy()
+            .into_owned(),
+        minecraft_root: minecraft_root.to_string_lossy().into_owned(),
+        game_directory_override,
+        java_path_override,
+    }
 }
 
 /// 送信するペイロードを組み立てる(HTTP通信を伴わない純粋関数。テスト容易性のため分離)。
@@ -69,6 +136,7 @@ pub fn build_error_report_payload(
     context: &str,
     message: &str,
     details: Option<&str>,
+    diagnostics: DiagnosticsInfo,
 ) -> ErrorReportPayload {
     ErrorReportPayload {
         timestamp,
@@ -81,6 +149,7 @@ pub fn build_error_report_payload(
             .map(str::trim)
             .filter(|value| !value.is_empty())
             .map(str::to_string),
+        diagnostics,
     }
 }
 
@@ -149,7 +218,14 @@ pub async fn report_error(
     details: Option<String>,
 ) -> Result<(), String> {
     let timestamp = train_launcher_core::crash_report::to_iso8601(std::time::SystemTime::now());
-    let payload = build_error_report_payload(timestamp, &context, &message, details.as_deref());
+    let diagnostics = collect_diagnostics();
+    let payload = build_error_report_payload(
+        timestamp,
+        &context,
+        &message,
+        details.as_deref(),
+        diagnostics,
+    );
     send_error_report(&payload).await
 }
 
@@ -168,6 +244,17 @@ pub fn get_auth_log_full() -> Option<String> {
 mod tests {
     use super::*;
 
+    /// テスト用の固定[`DiagnosticsInfo`](実環境のファイルシステム・設定に依存しない)。
+    fn sample_diagnostics() -> DiagnosticsInfo {
+        DiagnosticsInfo {
+            install_dir: Some("C:\\Program Files\\TRAiN Launcher".to_string()),
+            launcher_data_dir: "C:\\Users\\example\\AppData\\Roaming\\train-launcher".to_string(),
+            minecraft_root: "C:\\Users\\example\\AppData\\Roaming\\.minecraft".to_string(),
+            game_directory_override: None,
+            java_path_override: None,
+        }
+    }
+
     #[test]
     fn builds_payload_with_version_and_os_and_preserves_inputs() {
         let payload = build_error_report_payload(
@@ -175,6 +262,7 @@ mod tests {
             "discord_auth",
             "Discordの認証を更新できませんでした",
             Some("auth.log excerpt"),
+            sample_diagnostics(),
         );
         assert_eq!(payload.timestamp, "2024-01-01T00:00:00Z");
         assert_eq!(payload.context, "discord_auth");
@@ -183,16 +271,27 @@ mod tests {
         assert_eq!(payload.launcher_version, env!("CARGO_PKG_VERSION"));
         assert_eq!(payload.os, std::env::consts::OS);
         assert_eq!(payload.channel, crate::LAUNCH_CHANNEL);
+        assert_eq!(payload.diagnostics, sample_diagnostics());
     }
 
     #[test]
     fn details_is_none_when_not_provided_or_blank() {
-        let without_details =
-            build_error_report_payload("2024-01-01T00:00:00Z".to_string(), "ctx", "msg", None);
+        let without_details = build_error_report_payload(
+            "2024-01-01T00:00:00Z".to_string(),
+            "ctx",
+            "msg",
+            None,
+            sample_diagnostics(),
+        );
         assert!(without_details.details.is_none());
 
-        let blank_details =
-            build_error_report_payload("2024-01-01T00:00:00Z".to_string(), "ctx", "msg", Some("   "));
+        let blank_details = build_error_report_payload(
+            "2024-01-01T00:00:00Z".to_string(),
+            "ctx",
+            "msg",
+            Some("   "),
+            sample_diagnostics(),
+        );
         assert!(blank_details.details.is_none());
     }
 
@@ -203,6 +302,7 @@ mod tests {
             "save_profile",
             "failed to save",
             None,
+            sample_diagnostics(),
         );
         let value = serde_json::to_value(&payload).expect("payload should serialize");
         assert_eq!(value["timestamp"], "2024-01-01T00:00:00Z");
@@ -212,6 +312,37 @@ mod tests {
         assert_eq!(value["os"], std::env::consts::OS);
         assert_eq!(value["launcher_version"], env!("CARGO_PKG_VERSION"));
         assert_eq!(value["channel"], crate::LAUNCH_CHANNEL);
+        assert_eq!(
+            value["diagnostics"]["install_dir"],
+            "C:\\Program Files\\TRAiN Launcher"
+        );
+        assert!(value["diagnostics"]["game_directory_override"].is_null());
+        assert!(value["diagnostics"]["java_path_override"].is_null());
+    }
+
+    #[test]
+    fn collect_diagnostics_reports_non_empty_core_paths() {
+        // 実環境のファイルシステム・設定ファイルに依存するため、固定値ではなく
+        // 「クラッシュせずに主要パスが空でない」ことだけを確認する(ローカル開発機で
+        // 既存の settings.json によって override の有無が変わっても安定させるため)。
+        let diagnostics = collect_diagnostics();
+        assert!(!diagnostics.launcher_data_dir.is_empty());
+        assert!(!diagnostics.minecraft_root.is_empty());
+    }
+
+    #[test]
+    fn normalize_override_treats_blank_as_unset() {
+        assert_eq!(normalize_override(None), None);
+        assert_eq!(normalize_override(Some(String::new())), None);
+        assert_eq!(normalize_override(Some("   ".to_string())), None);
+    }
+
+    #[test]
+    fn normalize_override_trims_and_keeps_non_blank_values() {
+        assert_eq!(
+            normalize_override(Some("  D:\\Games\\.minecraft  ".to_string())),
+            Some("D:\\Games\\.minecraft".to_string())
+        );
     }
 
     #[test]

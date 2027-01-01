@@ -24,6 +24,10 @@ pub struct AppSettings {
     /// (公式Minecraft Launcherと共有する `.minecraft` 相当)を使用する。
     #[serde(default)]
     pub game_directory: Option<String>,
+    /// スクリーンショット画面から削除した際、ゴミ箱(OS標準のごみ箱機能)ではなく
+    /// 完全に削除するかどうか。既定は `false`(ゴミ箱へ送る)。
+    #[serde(default)]
+    pub permanently_delete_screenshots: bool,
 }
 
 fn settings_file_path() -> std::path::PathBuf {

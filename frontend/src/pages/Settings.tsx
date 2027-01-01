@@ -14,6 +14,7 @@ import {
   useToastController,
   Toast,
   ToastTitle,
+  Checkbox,
   makeStyles,
   tokens,
 } from "@fluentui/react-components";
@@ -42,6 +43,7 @@ interface SignInResult {
 interface AppSettings {
   java_path: string | null;
   game_directory: string | null;
+  permanently_delete_screenshots: boolean;
 }
 
 const useStyles = makeStyles({
@@ -121,6 +123,7 @@ export function SettingsPage() {
 
   const [javaPath, setJavaPath] = useState("");
   const [gameDirectory, setGameDirectory] = useState("");
+  const [permanentlyDeleteScreenshots, setPermanentlyDeleteScreenshots] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [appVersion, setAppVersion] = useState<string | null>(null);
@@ -147,6 +150,7 @@ export function SettingsPage() {
       .then((settings) => {
         setJavaPath(settings.java_path ?? "");
         setGameDirectory(settings.game_directory ?? "");
+        setPermanentlyDeleteScreenshots(settings.permanently_delete_screenshots === true);
       })
       .catch((err) =>
         dispatchToast(
@@ -230,6 +234,7 @@ export function SettingsPage() {
       settings: {
         java_path: javaPath.trim() || null,
         game_directory: gameDirectory.trim() || null,
+        permanently_delete_screenshots: permanentlyDeleteScreenshots,
       },
     })
       .then(() =>
@@ -366,6 +371,22 @@ export function SettingsPage() {
                 参照...
               </Button>
             </div>
+          </Field>
+          <Field
+            label={
+              <InfoLabel info="オフの場合は既定でOS標準のごみ箱へ送ります(元に戻せます)。オンにすると、スクリーンショット画面からの削除はごみ箱を経由せず即座に完全削除されます">
+                スクリーンショットを完全に削除する
+              </InfoLabel>
+            }
+          >
+            <Checkbox
+              checked={permanentlyDeleteScreenshots}
+              disabled={loading}
+              onChange={(_event, data) =>
+                setPermanentlyDeleteScreenshots(data.checked === true)
+              }
+              label="ごみ箱を使わず完全に削除する"
+            />
           </Field>
           <div className={styles.actions}>
             <Button

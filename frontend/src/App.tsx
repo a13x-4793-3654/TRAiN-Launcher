@@ -29,6 +29,7 @@ import {
   AppsRegular,
   SettingsRegular,
   ArchiveRegular,
+  ImageMultipleRegular,
 } from "@fluentui/react-icons";
 import { invoke } from "@tauri-apps/api/core";
 import { useSystemTheme } from "./useSystemTheme";
@@ -38,6 +39,7 @@ import { ServersPage } from "./pages/Servers";
 import { ProfilesPage } from "./pages/Profiles";
 import { BackupsPage } from "./pages/Backups";
 import { ModsPage } from "./pages/Mods";
+import { ScreenshotsPage } from "./pages/Screenshots";
 import { SettingsPage } from "./pages/Settings";
 import { LaunchStatusProvider, LaunchingModal } from "./LaunchStatus";
 import { AppUpdateProvider, useAppUpdate } from "./AppUpdate";
@@ -113,7 +115,7 @@ const useStyles = makeStyles({
   },
 });
 
-type NavKey = "home" | "servers" | "profiles" | "mods" | "backups" | "settings";
+type NavKey = "home" | "servers" | "profiles" | "mods" | "backups" | "screenshots" | "settings";
 export type { NavKey };
 
 // 「所属サーバー詳細」は`ServersPage`内のサブ画面(`ServerDetail.tsx`)として、
@@ -328,6 +330,9 @@ function AppShell() {
             <Tab value="backups" icon={<ArchiveRegular />}>
               バックアップ
             </Tab>
+            <Tab value="screenshots" icon={<ImageMultipleRegular />}>
+              スクリーンショット
+            </Tab>
             <Tab value="settings" icon={<SettingsRegular />}>
               設定
             </Tab>
@@ -339,6 +344,7 @@ function AppShell() {
           {selected === "profiles" && <ProfilesPage />}
           {selected === "mods" && <ModsPage />}
           {selected === "backups" && <BackupsPage />}
+          {selected === "screenshots" && <ScreenshotsPage />}
           {selected === "settings" && <SettingsPage />}
         </main>
       </div>

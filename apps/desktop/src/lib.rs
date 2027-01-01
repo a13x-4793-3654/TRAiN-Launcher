@@ -21,6 +21,7 @@ mod error_report;
 mod game_activity;
 mod game_data;
 mod auth_fallback;
+mod screenshots;
 
 use game_activity::GameActivity;
 
@@ -2241,6 +2242,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .invoke_handler(tauri::generate_handler![
             sign_in_with_discord,
             sign_in_with_microsoft,
@@ -2289,6 +2291,12 @@ pub fn run() {
             crash_reports::dismiss_crash_report,
             error_report::report_error,
             error_report::get_auth_log_full,
+            screenshots::list_screenshots,
+            screenshots::get_screenshot_preview,
+            screenshots::reveal_screenshot_in_explorer,
+            screenshots::open_screenshot_in_app,
+            screenshots::copy_screenshot_to_clipboard,
+            screenshots::delete_screenshot,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application");
